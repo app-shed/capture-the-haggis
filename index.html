@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Capture the Haggis — Highland GPS Field Chase</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --parchment: #fbf7ef;
+      --parchment-border: #dfd5c0;
+      --pine: #1b4332;
+      --pine-dark: #122e22;
+      --heather: #6d4c7d;
+      --brass: #b08938;
+      --ink: #1f2937;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #e9e2d0; color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+    .serif-heading { font-family: Georgia, "Times New Roman", serif; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Hosted Map & Tailwind Preflight Overrides */
+    #map {
+      position: fixed; inset: 0;
+      width: 100vw; height: 100vh; height: 100dvh;
+      z-index: 0; isolation: isolate;
+      background: #e9e2d0;
+    }
+    .leaflet-container {
+      width: 100% !important; height: 100% !important;
+      background: #e9e2d0 !important;
+      font-family: inherit;
+    }
+    .leaflet-container img.leaflet-tile,
+    .leaflet-pane img,
+    .leaflet-container svg {
+      max-width: none !important;
+      max-height: none !important;
+    }
+    .leaflet-container img.leaflet-tile {
+      width: 256px !important;
+      height: 256px !important;
+      display: inline !important;
+    }
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(251, 247, 239, 0.85) !important;
+      color: #374151 !important;
+    }
+
+    /* Z-Index Stacking Layers */
+    .hud-overlay {
+      position: fixed; inset: 0; z-index: 1200;
+      pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: max(0.6rem, env(safe-area-inset-top)) 0.7rem max(0.7rem, env(safe-area-inset-bottom));
+    }
+    .interactive { pointer-events: auto; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 2500;
+      background: rgba(18, 46, 34, 0.72);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-parchment {
+      background: var(--parchment);
+      border: 1.5px solid var(--parchment-border);
+      box-shadow: 0 10px 26px rgba(18, 46, 34, 0.18);
+    }
+    .btn-pine {
+      background: var(--pine); color: #fbf7ef;
+      border: 1.5px solid var(--pine-dark);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .btn-pine:active { transform: scale(0.98); background: var(--pine-dark); }
+    .btn-parchment {
+      background: #f4ede0; color: var(--pine-dark);
+      border: 1.5px solid #d6c8ad;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .btn-parchment:active { transform: scale(0.98); background: #eae0cc; }
+    .btn-heather {
+      background: var(--heather); color: #fbf7ef;
+      border: 1.5px solid #563a63;
+      transition: transform 0.1s ease;
+    }
+    .btn-heather:active { transform: scale(0.98); }
+
+    input[type="range"] {
+      accent-color: #1b4332;
+      cursor: pointer;
+    }
+    .haggis-div-icon, .player-div-icon, .hoof-div-icon, .spotted-div-icon {
+      background: transparent !important;
+      border: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- FULLSCREEN LEAFLET MAP -->
+  <div id="map" aria-label="Highland Chase Map"></div>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toastBanner" class="fixed top-3 left-1/2 -translate-x-1/2 z-[2600] hidden pointer-events-none px-4 py-2 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-bold shadow-lg border border-[#b08938]/50 whitespace-nowrap"></div>
+
+  <!-- LIVE HUNT HUD (z-index: 1200) -->
+  <div id="hudLayer" class="hud-overlay hidden">
+    <!-- 1-SECOND GLANCE RUNNER'S HEADER -->
+    <div class="w-full max-w-lg mx-auto flex flex-col gap-2">
+      <div class="card-parchment interactive rounded-2xl p-3">
+        <div class="flex items-center justify-between gap-2.5">
+          <!-- Rotating Turn Arrow -->
+          <div class="w-14 h-14 rounded-xl bg-[#1b4332] text-[#fbf7ef] flex items-center justify-center shrink-0 shadow-inner">
+            <div id="hudArrowWrap" class="w-9 h-9 flex items-center justify-center" style="transform: rotate(0deg);">
+              <svg viewBox="0 0 36 36" class="w-8 h-8" fill="none">
+                <path d="M18 4L30 28L18 22L6 28L18 4Z" fill="#fbf7ef" stroke="#b08938" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Giant Distance & Target Name -->
+          <div class="flex-1 min-w-0">
+            <div class="flex items-baseline gap-2 flex-wrap">
+              <span id="hudDistance" class="text-3xl sm:text-4xl font-black tracking-tight tabular text-[#122e22]">--m</span>
+              <span id="hudClockText" class="text-xs font-extrabold uppercase tracking-wide text-[#6d4c7d] truncate">Scanning Glen</span>
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span id="hudTartanDot" class="w-3 h-3 rounded-full inline-block shrink-0 border border-black/25" style="background:#b91c1c;"></span>
+              <span id="hudTargetName" class="text-sm font-extrabold text-[#1f2937] truncate">Hamish</span>
+              <button id="btnAutoNearest" type="button" class="hidden ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#b08938] text-white shadow-sm">
+                Auto Nearest ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Caught/Roaming Pill & Quiet Static GPS Dot -->
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <div id="hudScorePill" class="px-2.5 py-1 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-extrabold tabular">
+              Caught 0 / 3
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] font-bold text-[#374151] tabular">
+              <span id="hudGpsDot" class="w-2.5 h-2.5 rounded-full inline-block bg-amber-600"></span>
+              <span id="hudGpsText">Sim / Wait</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slope Status & Active Nav Pill -->
+        <div class="mt-2 pt-2 border-t border-[#dfd5c0] flex items-center justify-between gap-2 text-xs">
+          <span id="hudSlopeStatus" class="font-bold text-[#1b4332] truncate">Level Ground (0%) — Steady Pace</span>
+          <span id="hudNavStatus" class="px-2 py-0.5 rounded-md bg-[#efe7d6] text-[#4b5563] font-bold text-[11px] shrink-0">Free Roam</span>
+        </div>
+      </div>
+
+      <!-- Quick Floating Controls Row (Map Layer & Logbook) -->
+      <div class="flex items-center justify-between gap-2">
+        <button id="btnQuickLayer" type="button" class="interactive btn-parchment rounded-xl px-3 py-2 text-xs font-extrabold shadow flex items-center gap-1.5">
+          <span>Map:</span>
+          <span id="lblQuickLayer" class="text-[#1b4332]">Daylight Paths</span>
+        </button>
+        <button id="btnOpenLogbookHud" type="button" class="interactive btn-parchment rounded-xl px-3 py-2 text-xs font-extrabold shadow">
+          Ghillie's Logbook
+        </button>
+      </div>
+    </div>
+
+    <!-- OPTIONAL INDOOR SIM FLOATING D-PAD (Hidden unless Indoor Sim Mode is ON) -->
+    <div id="simDpadWrap" class="hidden w-full max-w-lg mx-auto my-auto flex justify-end pointer-events-none">
+      <div class="interactive card-parchment rounded-2xl p-2 shadow-lg flex flex-col items-center gap-1 opacity-95">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#6d4c7d]">Sim Walk</span>
+        <button data-step="N" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">▲</button>
+        <div class="flex gap-1">
+          <button data-step="W" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">◀</button>
+          <button data-step="S" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">▼</button>
+          <button data-step="E" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM THUMB BAR (52px+ tall ergonomic buttons) -->
+    <div class="w-full max-w-lg mx-auto">
+      <div id="bottomBarGrid" class="interactive grid grid-cols-3 gap-2">
+        <button id="btnSpeakNow" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Speak Now</span>
+          <span id="lblVoiceSub" class="text-[10px] font-semibold text-[#6d4c7d]">Compass</span>
+        </button>
+        <button id="btnCenterMap" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Center Map</span>
+          <span class="text-[10px] font-semibold text-[#4b5563]">Find Me</span>
+        </button>
+        <button id="btnFieldRules" type="button" class="btn-pine min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Field Rules</span>
+          <span id="lblPackSub" class="text-[10px] font-semibold text-[#dfd5c0]">3 Roaming</span>
+        </button>
+        <button id="btnFinishHunt" type="button" class="hidden btn-heather min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Finish Hunt</span>
+          <span class="text-[10px] font-semibold text-white/80">View Replay</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP & FIELD RULES MODAL (100dvh, scrollable body + sticky bottom Start bar, z-index: 2500) -->
+  <div id="setupModal" class="modal-backdrop">
+    <div class="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] max-w-lg card-parchment sm:rounded-3xl flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="px-5 py-3.5 bg-[#1b4332] text-[#fbf7ef] flex items-center justify-between shrink-0">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#e6c87c] block">Ordnance Field Guide</span>
+          <h1 class="serif-heading text-xl font-bold leading-tight">Capture the Haggis</h1>
+        </div>
+        <button id="btnCloseSetup" type="button" class="hidden px-3 py-1.5 rounded-xl bg-white/15 text-xs font-extrabold hover:bg-white/25">
+          Resume Hunt ✕
+        </button>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- GPS Status & Chrome User-Gesture Button -->
+        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="setupGpsDot" class="w-2.5 h-2.5 rounded-full bg-amber-600 shrink-0"></span>
+              <span id="setupGpsTitle" class="text-xs font-extrabold text-[#122e22] truncate">GPS Ready to Connect</span>
+            </div>
+            <p id="setupGpsSub" class="text-[11px] text-[#4b5563] mt-0.5">Tap Enable GPS outdoors, or try Indoor Sim in Custom Rules.</p>
+          </div>
+          <button id="btnEnableGps" type="button" class="btn-pine px-3.5 py-2.5 rounded-xl text-xs font-extrabold shrink-0">
+            Enable GPS
+          </button>
+        </div>
+
+        <!-- 3 One-Tap Presets -->
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-[#1b4332] mb-1.5">1. Select Field Preset</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-preset="stroll" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black text-[#122e22]">Wee Stroll</div>
+              <div class="text-[10px] text-[#4b5563] mt-0.5">200m • Gentle</div>
+            </button>
+            <button data-preset="park" type="button" class="preset-btn btn-pine rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black">Park Chase</div>
+              <div class="text-[10px] opacity-80 mt-0.5">450m • 3 Hagi</div>
+            </button>
+            <button data-preset="fell" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black text-[#122e22]">Fell Runner</div>
+              <div class="text-[10px] text-[#4b5563] mt-0.5">900m • Fast</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Number of Hagi Roaming (1 to 10) via Slider & [-] / [+] Steppers -->
+        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <span class="text-xs font-extrabold text-[#122e22] block">Hagi Roaming in Pack</span>
+              <span class="text-[11px] text-[#4b5563]">Adjusts live mid-hunt (1 to 10)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnPackMinus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">−</button>
+              <span id="lblPackCount" class="w-8 text-center font-black text-base tabular text-[#1b4332]">3</span>
+              <button id="btnPackPlus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">+</button>
+            </div>
+          </div>
+          <input id="rngPackSize" type="range" min="1" max="10" step="1" value="3" class="w-full">
+        </div>
+
+        <!-- Respawn Toggle: OFF ("Roundup") vs ON ("Endless Glen") -->
+        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3.5">
+          <span class="text-xs font-extrabold text-[#122e22] block mb-2">Hunt Mode (Respawn)</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnRespawnOff" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-left">
+              <div class="text-xs font-extrabold">Roundup (OFF)</div>
+              <div class="text-[10px] opacity-85">Catch all Hagi to win</div>
+            </button>
+            <button id="btnRespawnOn" type="button" class="btn-parchment rounded-xl py-2.5 px-3 text-left">
+              <div class="text-xs font-extrabold">Endless Glen (ON)</div>
+              <div class="text-[10px] opacity-80">Caught Hagi respawn</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Expandable Custom Field Rules -->
+        <div class="rounded-2xl border border-[#d8cbb2] bg-[#f7f1e5] overflow-hidden">
+          <button id="btnToggleCustomRules" type="button" class="w-full px-4 py-3 flex items-center justify-between text-left font-extrabold text-xs text-[#1b4332]">
+            <span>Custom Field Rules & Indoor Sim Mode</span>
+            <span id="lblCustomChevron" class="text-sm">▼</span>
+          </button>
+
+          <div id="customRulesBody" class="hidden px-4 pb-4 pt-1 space-y-3.5 border-t border-[#e2d7c1]">
+            <!-- Indoor Sim Mode Lock -->
+            <div class="rounded-xl bg-[#efe6d4] p-3 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-extrabold text-[#122e22]">Indoor Sim Mode (Tap Map / D-Pad)</div>
+                <div class="text-[11px] text-[#4b5563]">Locked OFF by default so outdoor taps never teleport you</div>
+              </div>
+              <button id="btnToggleSim" type="button" class="btn-parchment px-3 py-2 rounded-xl text-xs font-extrabold shrink-0">
+                OFF
+              </button>
+            </div>
+
+            <!-- Navigation Toggle: Sticks to Roads & Paths vs Free Roam -->
+            <div>
+              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Haggis Footing & Navigation</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btnNavRoads" type="button" class="btn-pine rounded-xl py-2 px-2.5 text-xs font-bold">
+                  Sticks to Roads & Paths
+                </button>
+                <button id="btnNavFree" type="button" class="btn-parchment rounded-xl py-2 px-2.5 text-xs font-bold">
+                  Free Roam Open Hills
+                </button>
+              </div>
+            </div>
+
+            <!-- Arena Radius & Catch Distance -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Arena Radius</span>
+                  <span id="lblArenaRadius" class="tabular text-[#1b4332]">450m</span>
+                </div>
+                <input id="rngArenaRadius" type="range" min="100" max="2000" step="50" value="450" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Catch Net Distance</span>
+                  <span id="lblCatchDist" class="tabular text-[#1b4332]">22m</span>
+                </div>
+                <input id="rngCatchDist" type="range" min="12" max="45" step="1" value="22" class="w-full">
+              </div>
+            </div>
+
+            <!-- Min & Max Speed (Terrain Gradient Scaling) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Min Speed (Uphill +10%)</span>
+                  <span id="lblMinSpeed" class="tabular text-[#c86d2d]">1.2 m/s</span>
+                </div>
+                <input id="rngMinSpeed" type="range" min="0.4" max="7.5" step="0.1" value="1.2" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Max Speed (Downhill -10%)</span>
+                  <span id="lblMaxSpeed" class="tabular text-[#1f7a7a]">3.4 m/s</span>
+                </div>
+                <input id="rngMaxSpeed" type="range" min="0.4" max="7.5" step="0.1" value="3.4" class="w-full">
+              </div>
+            </div>
+
+            <!-- Evasion Difficulty -->
+            <div>
+              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Evasion Cunning</span>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button data-diff="Easy" type="button" class="diff-btn btn-parchment rounded-xl py-2 text-xs font-bold">Easy</button>
+                <button data-diff="Medium" type="button" class="diff-btn btn-pine rounded-xl py-2 text-xs font-bold">Medium</button>
+                <button data-diff="Hard" type="button" class="diff-btn btn-parchment rounded-xl py-2 text-xs font-bold">Hard</button>
+                <button data-diff="Extreme" type="button" class="diff-btn btn-parchment rounded-xl py-2 text-xs font-bold">Extreme</button>
+              </div>
+            </div>
+
+            <!-- Map Layer Selector -->
+            <div>
+              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Ordnance Map Layer</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button data-layer="daylight" type="button" class="layer-btn btn-pine rounded-xl py-2 text-xs font-bold">Daylight Paths</button>
+                <button data-layer="topo" type="button" class="layer-btn btn-parchment rounded-xl py-2 text-xs font-bold">Topo Hills</button>
+                <button data-layer="dusk" type="button" class="layer-btn btn-parchment rounded-xl py-2 text-xs font-bold">Dusk</button>
+              </div>
+            </div>
+
+            <!-- Hands-Free Audio Controls -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button id="btnToggleVoice" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-xs font-bold text-left">
+                Voice Callouts: ON
+              </button>
+              <button id="btnVoiceStyle" type="button" class="btn-parchment rounded-xl py-2.5 px-3 text-xs font-bold text-left">
+                Callout Style: Compass
+              </button>
+              <button id="btnToggleWoodblock" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-xs font-bold text-left sm:col-span-2">
+                Warm Woodblock Proximity Tick: ON
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ghillie's Logbook Summary Card -->
+        <div class="rounded-2xl bg-[#efe7d6] border border-[#d8cbb2] p-3.5 flex items-center justify-between">
+          <div>
+            <div class="text-xs font-extrabold text-[#1b4332]">Ghillie's Logbook (Career)</div>
+            <div id="lblCareerSummary" class="text-[11px] font-semibold text-[#4b5563] mt-0.5 tabular">
+              0 Caught • 0.00 km Stalked • Best: --
+            </div>
+          </div>
+          <button id="btnResetCareer" type="button" class="text-[11px] font-bold text-[#6d4c7d] underline px-2 py-1">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Sticky Bottom Start Bar -->
+      <div class="p-4 bg-[#f3ecdd] border-t border-[#dfd5c0] shrink-0">
+        <button id="btnStartHunt" type="button" class="btn-pine w-full min-h-[54px] rounded-2xl font-black text-base tracking-wide shadow-lg flex items-center justify-center gap-2">
+          <span id="lblStartHuntBtn">Start the Hunt</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- POST-HUNT VICTORY & CHASE REPLAY MODAL / DRAWER (z-index: 2500) -->
+  <div id="replayModal" class="fixed inset-x-0 bottom-0 z-[2500] hidden p-3 pointer-events-none">
+    <div class="w-full max-w-lg mx-auto card-parchment rounded-3xl p-4 pointer-events-auto shadow-2xl border-2 border-[#1b4332]">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <span id="lblReplayBadge" class="text-[10px] font-extrabold uppercase tracking-widest text-[#6d4c7d] block">Glen Roundup Complete</span>
+          <h2 id="lblReplayTitle" class="serif-heading text-xl font-bold text-[#122e22]">Victory in the Heather!</h2>
+        </div>
+        <div id="lblReplayCaughtPill" class="px-3 py-1 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-extrabold tabular">
+          3 Caught
+        </div>
+      </div>
+
+      <!-- Session Stats Grid -->
+      <div class="grid grid-cols-3 gap-2 my-3">
+        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
+          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Distance</div>
+          <div id="statSessionDist" class="text-sm font-black tabular text-[#122e22] mt-0.5">0.00 km</div>
+        </div>
+        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
+          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Climb Gain</div>
+          <div id="statSessionGain" class="text-sm font-black tabular text-[#c86d2d] mt-0.5">+0 m</div>
+        </div>
+        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
+          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Hunt Time</div>
+          <div id="statSessionTime" class="text-sm font-black tabular text-[#1b4332] mt-0.5">0:00</div>
+        </div>
+      </div>
+
+      <!-- 6-Second Animated Chase Replay Scrubber -->
+      <div class="rounded-2xl bg-[#efe7d6] border border-[#d8cbb2] p-3 mb-3">
+        <div class="flex items-center justify-between text-xs font-extrabold text-[#122e22] mb-2">
+          <span>Multi-Route Chase Replay (6s)</span>
+          <span class="text-[11px] font-semibold text-[#4b5563]">Blue = You • Dashed = Hagi</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="btnReplayPlayPause" type="button" class="btn-pine px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0">
+            Pause
+          </button>
+          <input id="rngReplayScrub" type="range" min="0" max="1000" value="0" class="w-full">
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnNewHuntFromReplay" type="button" class="btn-pine min-h-[48px] rounded-2xl text-xs sm:text-sm font-extrabold">
+          New Hunt Setup
+        </button>
+        <button id="btnQuickRestart" type="button" class="btn-parchment min-h-[48px] rounded-2xl text-xs sm:text-sm font-extrabold">
+          Hunt Again Here
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GHILLIE'S LOGBOOK MODAL -->
+  <div id="logbookModal" class="modal-backdrop hidden p-4">
+    <div class="w-full max-w-md card-parchment rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#b08938]">Persistent Career Records</span>
+          <h3 class="serif-heading text-xl font-bold text-[#122e22]">Ghillie's Logbook</h3>
+        </div>
+        <button id="btnCloseLogbook" type="button" class="btn-parchment px-3 py-1.5 rounded-xl text-xs font-extrabold">Close</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Total Hagi Netted</div>
+          <div id="logTotalCaught" class="text-2xl font-black tabular text-[#1b4332] mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Completed Hunts</div>
+          <div id="logTotalHunts" class="text-2xl font-black tabular text-[#1b4332] mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Distance Stalked</div>
+          <div id="logTotalDist" class="text-xl font-black tabular text-[#122e22] mt-0.5">0.00 km</div>
+        </div>
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Fastest Capture</div>
+          <div id="logFastestCatch" class="text-xl font-black tabular text-[#6d4c7d] mt-0.5">--</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. CONSTANTS, CLAN ROSTER & REUSABLE INLINE SVG HELPERS
+       ========================================================================= */
+    const DEFAULT_COORDS = { lat: 55.9441, lng: -3.1618 }; // Holyrood Park / Arthur's Seat, Edinburgh
+    const STORAGE_KEY = 'capture_the_haggis_logbook_v2';
+
+    const HAGGIS_CLAN = [
+      { name: 'Hamish',  collar: '#c1121f', stripe: '#ffd166' },
+      { name: 'Morag',   collar: '#7b2cbf', stripe: '#f4a261' },
+      { name: 'Fergus',  collar: '#1d4ed8', stripe: '#93c5fd' },
+      { name: 'Isla',    collar: '#0f766e', stripe: '#99f6e4' },
+      { name: 'Angus',   collar: '#b45309', stripe: '#fde68a' },
+      { name: 'Bonnie',  collar: '#be185d', stripe: '#fbcfe8' },
+      { name: 'Dougal',  collar: '#15803d', stripe: '#bbf7d0' },
+      { name: 'Skye',    collar: '#0369a1', stripe: '#bae6fd' },
+      { name: 'Callum',  collar: '#6d28d9', stripe: '#ddd6fe' },
+      { name: 'Sorcha',  collar: '#a16207', stripe: '#fef08a' }
+    ];
+
+    const PRESETS = {
+      stroll: { arenaRadius: 200, catchDist: 28, packSize: 2, minSpeed: 0.8, maxSpeed: 2.1, difficulty: 'Easy',   navMode: 'roads' },
+      park:   { arenaRadius: 450, catchDist: 22, packSize: 3, minSpeed: 1.2, maxSpeed: 3.4, difficulty: 'Medium', navMode: 'roads' },
+      fell:   { arenaRadius: 900, catchDist: 18, packSize: 5, minSpeed: 1.8, maxSpeed: 5.2, difficulty: 'Hard',   navMode: 'free'  }
+    };
+
+    // Zero-flash SVG builders: Three-legged Wild Haggis, Player Compass Marker, Slope Hoofprints & Heather Last-Spotted Pin
+    const SVG = {
+      haggis(clan, isPinned, flipX, tiltDeg) {
+        const scaleX = flipX ? -1 : 1;
+        const pinRing = isPinned
+          ? `<ellipse cx="32" cy="52" rx="24" ry="7" fill="none" stroke="#b08938" stroke-width="3.2"/>`
+          : `<ellipse cx="32" cy="52" rx="18" ry="5" fill="rgba(18,46,34,0.16)"/>`;
+        return `
+          <div style="width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;">
+            <svg viewBox="0 0 64 60" width="56" height="52" style="overflow:visible;">
+              ${pinRing}
+              <g transform="translate(32,32) rotate(${tiltDeg.toFixed(1)}) scale(${scaleX},1) translate(-32,-32)">
+                <!-- Three asymmetrical Highland legs (2 longer uphill/downhill legs + 1 short middle peg leg) -->
+                <line x1="21" y1="40" x2="18" y2="51" stroke="#3b2618" stroke-width="3.4" stroke-linecap="round"/>
+                <line x1="31" y1="41" x2="31" y2="48" stroke="#3b2618" stroke-width="3.2" stroke-linecap="round"/>
+                <line x1="42" y1="39" x2="45" y2="51" stroke="#3b2618" stroke-width="3.4" stroke-linecap="round"/>
+                <!-- Shaggy heather-brown body -->
+                <path d="M13 35 C12 21, 24 14, 36 15 C47 16, 53 24, 52 35 C51 42, 42 44, 31 44 C20 44, 14 41, 13 35 Z"
+                      fill="#6b442a" stroke="#2d1b0e" stroke-width="2"/>
+                <!-- Shaggy fur tufts -->
+                <path d="M19 22 L16 17 M26 18 L25 13 M34 17 L35 12 M42 19 L45 15" stroke="#4a2e1b" stroke-width="2" stroke-linecap="round"/>
+                <!-- Distinct Colored Tartan Collar -->
+                <path d="M40 18 C43 24, 43 34, 40 42" stroke="${clan.collar}" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+                <path d="M40 18 C43 24, 43 34, 40 42" stroke="${clan.stripe}" stroke-width="1.8" stroke-dasharray="3 3" stroke-linecap="round" fill="none"/>
+                <!-- Snout & Bright Eye -->
+                <circle cx="46" cy="27" r="2.3" fill="#111827"/>
+                <circle cx="46.7" cy="26.3" r="0.8" fill="#ffffff"/>
+                <ellipse cx="53" cy="31" rx="2.6" ry="2" fill="#2d1b0e"/>
+              </g>
+            </svg>
+            <span style="margin-top:-4px;padding:1px 6px;border-radius:999px;background:#fbf7ef;border:1.5px solid ${clan.collar};color:#122e22;font-size:10px;font-weight:800;line-height:1.2;box-shadow:0 2px 5px rgba(0,0,0,0.18);white-space:nowrap;">
+              ${clan.name}
+            </span>
+          </div>`;
+      },
+      player(headingDeg) {
+        return `
+          <div style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
+            <svg viewBox="0 0 40 40" width="40" height="40" style="transform:rotate(${headingDeg.toFixed(0)}deg);">
+              <circle cx="20" cy="20" r="15" fill="#1d4ed8" fill-opacity="0.22"/>
+              <path d="M20 3 L28 17 L12 17 Z" fill="#1d4ed8"/>
+              <circle cx="20" cy="21" r="8.5" fill="#2563eb" stroke="#fbf7ef" stroke-width="3"/>
+            </svg>
+          </div>`;
+      },
+      hoofprint(color, angleDeg, opacity) {
+        return `
+          <svg viewBox="0 0 16 16" width="13" height="13" style="opacity:${opacity.toFixed(2)};transform:rotate(${angleDeg.toFixed(0)}deg);">
+            <ellipse cx="5.5" cy="7" rx="2.1" ry="3.4" fill="${color}"/>
+            <ellipse cx="10.5" cy="9" rx="2.1" ry="3.4" fill="${color}"/>
+            <circle cx="8" cy="12.5" r="1.5" fill="${color}"/>
+          </svg>`;
+      },
+      lastSpotted(name, secsAgo) {
+        return `
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:14px;height:14px;border-radius:999px;background:#6d4c7d;border:2px solid #fbf7ef;box-shadow:0 2px 5px rgba(0,0,0,0.25);"></div>
+            <span style="margin-top:2px;padding:1px 5px;border-radius:6px;background:#6d4c7d;color:#fbf7ef;font-size:9px;font-weight:800;white-space:nowrap;">
+              ${name} • ${secsAgo}s ago
+            </span>
+          </div>`;
+      }
+    };
+
+    /* =========================================================================
+       2. APPLICATION STATE & PERSISTENT LOGBOOK
+       ========================================================================= */
+    const state = {
+      phase: 'setup', // 'setup' | 'hunting' | 'replay'
+      arenaAnchoredToRealGPS: false,
+      arenaCenter: { lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng },
+      player: {
+        lat: DEFAULT_COORDS.lat,
+        lng: DEFAULT_COORDS.lng,
+        accuracy: 24,
+        heading: 0,
+        hasRealFix: false,
+        elevation: null
+      },
+      config: {
+        packSize: 3,
+        respawn: false,
+        simMode: false,
+        navMode: 'roads', // 'roads' | 'free'
+        arenaRadius: 450,
+        catchDist: 22,
+        minSpeed: 1.2,
+        maxSpeed: 3.4,
+        difficulty: 'Medium', // 'Easy' | 'Medium' | 'Hard' | 'Extreme'
+        mapStyle: 'daylight', // 'daylight' | 'topo' | 'dusk'
+        voiceOn: true,
+        voiceStyle: 'Compass', // 'Compass' | 'Clock-Face'
+        woodblockOn: true
+      },
+      elevationGrid: null, // { minLat, maxLat, minLng, maxLng, rows: 8, cols: 8, values: Float64Array }
+      roadGraph: null,     // { nodes: Map<id,{id,lat,lng,adj:number[]}>, list: Array, ready: boolean }
+      roadGraphLoading: false,
+      hagi: [],
+      caughtRoutes: [],
+      playerTrack: [],
+      pinnedHaggisId: null,
+      nextClanIdx: 0,
+      caughtCount: 0,
+      sessionStartMs: 0,
+      sessionDistM: 0,
+      sessionClimbM: 0,
+      lastVoiceCalloutMs: 0,
+      nextWoodblockMs: 0,
+      wakeLock: null,
+      gpsWatchId: null,
+      gpsFallbackTimer: null,
+      replay: {
+        playing: false,
+        progress: 0, // 0..1
+        lastTickMs: 0,
+        playerMarker: null,
+        haggisMarkers: []
+      },
+      career: {
+        totalCaught: 0,
+        totalHunts: 0,
+        totalDistM: 0,
+        fastestCatchSec: null
+      }
+    };
+
+    function loadCareer() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.career.totalCaught = Number(parsed.totalCaught) || 0;
+          state.career.totalHunts = Number(parsed.totalHunts) || 0;
+          state.career.totalDistM = Number(parsed.totalDistM) || 0;
+          state.career.fastestCatchSec = parsed.fastestCatchSec ? Number(parsed.fastestCatchSec) : null;
+        }
+      } catch (_) {}
+      renderCareerStats();
+    }
+
+    function saveCareer() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.career));
+      } catch (_) {}
+      renderCareerStats();
+    }
+
+    function renderCareerStats() {
+      const km = (state.career.totalDistM / 1000).toFixed(2);
+      const best = state.career.fastestCatchSec !== null ? `${Math.round(state.career.fastestCatchSec)}s` : '--';
+      const elSummary = document.getElementById('lblCareerSummary');
+      if (elSummary) elSummary.textContent = `${state.career.totalCaught} Caught • ${km} km Stalked • Best: ${best}`;
+      const setTxt = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+      setTxt('logTotalCaught', String(state.career.totalCaught));
+      setTxt('logTotalHunts', String(state.career.totalHunts));
+      setTxt('logTotalDist', `${km} km`);
+      setTxt('logFastestCatch', best);
+    }
+
+    /* =========================================================================
+       3. GEODESIC MATH & TERRAIN HELPERS
+       ========================================================================= */
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const EARTH_R = 6371000;
+
+    function distanceMeters(lat1, lng1, lat2, lng2) {
+      const dLat = (lat2 - lat1) * DEG2RAD;
+      const dLng = (lng2 - lng1) * DEG2RAD;
+      const a = Math.sin(dLat * 0.5) ** 2 +
+                Math.cos(lat1 * DEG2RAD) * Math.cos(lat2 * DEG2RAD) * Math.sin(dLng * 0.5) ** 2;
+      return 2 * EARTH_R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function bearingDeg(lat1, lng1, lat2, lng2) {
+      const p1 = lat1 * DEG2RAD, p2 = lat2 * DEG2RAD;
+      const dL = (lng2 - lng1) * DEG2RAD;
+      const y = Math.sin(dL) * Math.cos(p2);
+      const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dL);
+      return (Math.atan2(y, x) * RAD2DEG + 360) % 360;
+    }
+
+    function offsetLatLng(lat, lng, distM, brngDeg) {
+      const br = brngDeg * DEG2RAD;
+      const dLat = (distM * Math.cos(br)) / EARTH_R;
+      const dLng = (distM * Math.sin(br)) / (EARTH_R * Math.cos(lat * DEG2RAD));
+      return { lat: lat + dLat * RAD2DEG, lng: lng + dLng * RAD2DEG };
+    }
+
+    function compassWord(deg) {
+      const dirs = ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'];
+      return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+    }
+
+    function clockDirection(relAngleDeg) {
+      const norm = ((relAngleDeg % 360) + 360) % 360;
+      let hr = Math.round(norm / 30) % 12;
+      if (hr === 0) hr = 12;
+      let word = 'Ahead';
+      if (norm > 25 && norm <= 75) word = 'Ahead-Right';
+      else if (norm > 75 && norm <= 115) word = 'Right';
+      else if (norm > 115 && norm <= 160) word = 'Behind-Right';
+      else if (norm > 160 && norm < 200) word = 'Behind';
+      else if (norm >= 200 && norm < 245) word = 'Behind-Left';
+      else if (norm >= 245 && norm < 285) word = 'Left';
+      else if (norm >= 285 && norm < 335) word = 'Ahead-Left';
+      return { clock: `${hr} o'clock`, label: `${word} • ${hr} o'clock` };
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    /* =========================================================================
+       4. HOSTED MAP LOADING, CDN FAILOVER & TILE WATCHDOGS
+       ========================================================================= */
+    let map = null;
+    let activeTileLayer = null;
+    let topoWatchdogTimer = null;
+    let arenaCircle = null;
+    let playerMarker = null;
+    let accuracyCircle = null;
+    let hoofLayerGroup = null;
+    let replayLayerGroup = null;
+
+    // Never pass crossOrigin on tile options so hosted pages never hit CORS rejections
+    const TILE_LAYERS = {
+      daylight: {
+        label: 'Daylight Paths',
+        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        opts: { subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap • © CARTO' }
+      },
+      osmFallback: {
+        label: 'Daylight Paths',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '© OpenStreetMap contributors' }
+      },
+      topo: {
+        label: 'Topo Hills',
+        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        opts: { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: '© OpenStreetMap, SRTM • © OpenTopoMap' }
+      },
+      esriTopo: {
+        label: 'Topo Hills',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        opts: { maxNativeZoom: 18, maxZoom: 19, attribution: 'Tiles © Esri' }
+      },
+      dusk: {
+        label: 'Dusk',
+        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+        opts: { subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap • © CARTO' }
+      }
+    };
+
+    function ensureLeafletLoaded() {
+      const verifyCssLoaded = () => {
+        const probe = document.createElement('div');
+        probe.className = 'leaflet-pane';
+        probe.style.display = 'none';
+        document.body.appendChild(probe);
+        const pos = window.getComputedStyle(probe).position;
+        document.body.removeChild(probe);
+        if (pos !== 'absolute') {
+          const css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+          document.head.appendChild(css);
+        }
+      };
+
+      if (typeof window.L !== 'undefined' && typeof window.L.map === 'function') {
+        verifyCssLoaded();
+        return Promise.resolve(true);
+      }
+
+      return new Promise((resolve) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+        document.head.appendChild(css);
+
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+        script.onload = () => resolve(typeof window.L !== 'undefined');
+        script.onerror = () => resolve(false);
+        document.head.appendChild(script);
+      });
+    }
+
+    function invalidateMapNow() {
+      if (!map) return;
+      try { map.invalidateSize({ animate: false }); } catch (_) {}
+    }
+
+    function scheduleMapInvalidations() {
+      invalidateMapNow();
+      setTimeout(invalidateMapNow, 100);
+      setTimeout(invalidateMapNow, 400);
+      setTimeout(invalidateMapNow, 900);
+    }
+
+    function initMap() {
+      if (map || typeof window.L === 'undefined') return;
+      const mapEl = document.getElementById('map');
+      if (!mapEl) return;
+
+      map = L.map('map', {
+        zoomControl: false,
+        attributionControl: true
+      }).setView([state.player.lat, state.player.lng], 16);
+
+      setMapStyle(state.config.mapStyle);
+
+      arenaCircle = L.circle([state.arenaCenter.lat, state.arenaCenter.lng], {
+        radius: state.config.arenaRadius,
+        color: '#1b4332',
+        weight: 2.5,
+        dashArray: '8 6',
+        fillColor: '#1b4332',
+        fillOpacity: 0.05,
+        interactive: false
+      }).addTo(map);
+
+      accuracyCircle = L.circle([state.player.lat, state.player.lng], {
+        radius: state.player.accuracy,
+        color: '#2563eb',
+        weight: 1,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.14,
+        interactive: false
+      }).addTo(map);
+
+      hoofLayerGroup = L.layerGroup().addTo(map);
+      replayLayerGroup = L.layerGroup().addTo(map);
+
+      playerMarker = L.marker([state.player.lat, state.player.lng], {
+        icon: L.divIcon({
+          className: 'player-div-icon',
+          html: SVG.player(0),
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
+        }),
+        zIndexOffset: 950,
+        interactive: false
+      }).addTo(map);
+
+      // Strictly gate tap-to-move behind Indoor Sim Mode
+      map.on('click', (ev) => {
+        if (!state.config.simMode || state.phase !== 'hunting') return;
+        updatePlayerPosition(ev.latlng.lat, ev.latlng.lng, 8, false);
+      });
+
+      if ('ResizeObserver' in window) {
+        const ro = new ResizeObserver(() => invalidateMapNow());
+        ro.observe(mapEl);
+      }
+      window.addEventListener('resize', invalidateMapNow);
+      window.addEventListener('orientationchange', scheduleMapInvalidations);
+      scheduleMapInvalidations();
+    }
+
+    function swapTopoToEsri() {
+      if (!map || state.config.mapStyle !== 'topo') return;
+      if (topoWatchdogTimer) { clearTimeout(topoWatchdogTimer); topoWatchdogTimer = null; }
+      if (activeTileLayer) map.removeLayer(activeTileLayer);
+
+      const esri = TILE_LAYERS.esriTopo;
+      let errCount = 0;
+      let loadedAny = false;
+      const layer = L.tileLayer(esri.url, { ...esri.opts });
+      layer.on('tileload', () => { loadedAny = true; });
+      layer.on('tileerror', () => {
+        errCount++;
+        if (errCount >= 2 && !loadedAny && state.config.mapStyle === 'topo') {
+          showToast('Topo tiles unavailable — switched to Daylight Paths');
+          setMapStyle('daylight');
+        }
+      });
+      activeTileLayer = layer.addTo(map);
+    }
+
+    function setMapStyle(styleKey) {
+      state.config.mapStyle = styleKey;
+      syncConfigUI();
+      if (!map) return;
+
+      if (topoWatchdogTimer) {
+        clearTimeout(topoWatchdogTimer);
+        topoWatchdogTimer = null;
+      }
+      if (activeTileLayer) {
+        map.removeLayer(activeTileLayer);
+        activeTileLayer = null;
+      }
+
+      const cfg = TILE_LAYERS[styleKey] || TILE_LAYERS.daylight;
+      const next = L.tileLayer(cfg.url, { ...cfg.opts });
+
+      if (styleKey === 'daylight') {
+        let daylightErrs = 0;
+        let daylightLoaded = false;
+        next.on('tileload', () => { daylightLoaded = true; });
+        next.on('tileerror', () => {
+          daylightErrs++;
+          if (daylightErrs >= 2 && !daylightLoaded && activeTileLayer === next) {
+            map.removeLayer(next);
+            const osm = TILE_LAYERS.osmFallback;
+            activeTileLayer = L.tileLayer(osm.url, { ...osm.opts }).addTo(map);
+          }
+        });
+      } else if (styleKey === 'topo') {
+        let topoErrs = 0;
+        let topoLoaded = false;
+        next.on('tileload', () => {
+          topoLoaded = true;
+          if (topoWatchdogTimer) { clearTimeout(topoWatchdogTimer); topoWatchdogTimer = null; }
+        });
+        next.on('tileerror', () => {
+          topoErrs++;
+          if (topoErrs >= 2 && activeTileLayer === next) swapTopoToEsri();
+        });
+        topoWatchdogTimer = setTimeout(() => {
+          if (!topoLoaded && activeTileLayer === next && state.config.mapStyle === 'topo') {
+            swapTopoToEsri();
+          }
+        }, 2500);
+      }
+
+      activeTileLayer = next.addTo(map);
+      const lbl = document.getElementById('lblQuickLayer');
+      if (lbl) lbl.textContent = cfg.label;
+      invalidateMapNow();
+    }
+
+    /* =========================================================================
+       5. OPEN-METEO 8x8 ELEVATION GRID & OVERPASS WALKABLE PATH GRAPH
+       ========================================================================= */
+    let elevAbortCtrl = null;
+    let overpassAbortCtrl = null;
+
+    async function fetchArenaElevationGrid(centerLat, centerLng, radiusM) {
+      if (elevAbortCtrl) elevAbortCtrl.abort();
+      elevAbortCtrl = new AbortController();
+      const timeoutId = setTimeout(() => elevAbortCtrl.abort(), 4000);
+
+      try {
+        const padM = Math.max(radiusM * 1.15, 160);
+        const sw = offsetLatLng(centerLat, centerLng, padM * Math.SQRT2, 225);
+        const ne = offsetLatLng(centerLat, centerLng, padM * Math.SQRT2, 45);
+        const rows = 8, cols = 8;
+        const lats = [], lngs = [];
+        for (let r = 0; r < rows; r++) {
+          const lat = sw.lat + (ne.lat - sw.lat) * (r / (rows - 1));
+          for (let c = 0; c < cols; c++) {
+            const lng = sw.lng + (ne.lng - sw.lng) * (c / (cols - 1));
+            lats.push(lat.toFixed(5));
+            lngs.push(lng.toFixed(5));
+          }
+        }
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lngs.join(',')}`;
+        const res = await fetch(url, { signal: elevAbortCtrl.signal });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('Elev HTTP');
+        const data = await res.json();
+        if (!Array.isArray(data.elevation) || data.elevation.length !== 64) throw new Error('Elev shape');
+
+        state.elevationGrid = {
+          minLat: sw.lat, maxLat: ne.lat,
+          minLng: sw.lng, maxLng: ne.lng,
+          rows, cols,
+          values: Float64Array.from(data.elevation.map(v => Number(v) || 0))
+        };
+        state.player.elevation = sampleElevation(state.player.lat, state.player.lng);
+      } catch (_) {
+        clearTimeout(timeoutId);
+        state.elevationGrid = null;
+      }
+    }
+
+    function sampleElevation(lat, lng) {
+      const g = state.elevationGrid;
+      if (!g) return null;
+      const u = Math.min(1, Math.max(0, (lat - g.minLat) / (g.maxLat - g.minLat || 1e-6)));
+      const v = Math.min(1, Math.max(0, (lng - g.minLng) / (g.maxLng - g.minLng || 1e-6)));
+      const rFloat = u * (g.rows - 1);
+      const cFloat = v * (g.cols - 1);
+      const r0 = Math.min(g.rows - 2, Math.max(0, Math.floor(rFloat)));
+      const c0 = Math.min(g.cols - 2, Math.max(0, Math.floor(cFloat)));
+      const dr = rFloat - r0;
+      const dc = cFloat - c0;
+
+      const z00 = g.values[r0 * g.cols + c0];
+      const z01 = g.values[r0 * g.cols + (c0 + 1)];
+      const z10 = g.values[(r0 + 1) * g.cols + c0];
+      const z11 = g.values[(r0 + 1) * g.cols + (c0 + 1)];
+
+      const z0 = z00 * (1 - dc) + z01 * dc;
+      const z1 = z10 * (1 - dc) + z11 * dc;
+      return z0 * (1 - dr) + z1 * dr;
+    }
+
+    function computeSlopePercentAhead(lat, lng, headingDeg) {
+      if (!state.elevationGrid) return 0;
+      const lookAheadM = 18;
+      const ahead = offsetLatLng(lat, lng, lookAheadM, headingDeg);
+      const eNow = sampleElevation(lat, lng);
+      const eAhead = sampleElevation(ahead.lat, ahead.lng);
+      if (eNow === null || eAhead === null) return 0;
+      return ((eAhead - eNow) / lookAheadM) * 100;
+    }
+
+    function speedForSlope(slopePct) {
+      const minS = Math.min(state.config.minSpeed, state.config.maxSpeed);
+      const maxS = Math.max(state.config.minSpeed, state.config.maxSpeed);
+      const midS = (minS + maxS) * 0.5;
+      if (!state.elevationGrid) return midS;
+      // +10% uphill -> minSpeed; -10% downhill -> maxSpeed; 0% -> midSpeed
+      const clamped = Math.max(-10, Math.min(10, slopePct));
+      if (clamped >= 0) {
+        return midS - (clamped / 10) * (midS - minS);
+      }
+      return midS + (Math.abs(clamped) / 10) * (maxS - midS);
+    }
+
+    async function fetchWalkablePathGraph(centerLat, centerLng, radiusM) {
+      if (overpassAbortCtrl) overpassAbortCtrl.abort();
+      overpassAbortCtrl = new AbortController();
+      state.roadGraphLoading = true;
+      updateNavStatusBadge();
+
+      const timeoutId = setTimeout(() => overpassAbortCtrl.abort(), 4000);
+      try {
+        const queryRadius = Math.min(2200, Math.round(radiusM * 1.08));
+        const q = `[out:json][timeout:4];(way["highway"~"^(footway|path|track|pedestrian|residential|living_street|unclassified|tertiary|secondary|service|cycleway|steps)$"](around:${queryRadius},${centerLat.toFixed(5)},${centerLng.toFixed(5)}););(._;>;);out skel qt;`;
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(q),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          signal: overpassAbortCtrl.signal
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('Overpass HTTP');
+        const json = await res.json();
+
+        const rawNodes = new Map();
+        const ways = [];
+        for (const el of (json.elements || [])) {
+          if (el.type === 'node') {
+            rawNodes.set(el.id, { id: el.id, lat: el.lat, lng: el.lon, adj: [] });
+          } else if (el.type === 'way' && Array.isArray(el.nodes)) {
+            ways.push(el.nodes);
+          }
+        }
+
+        for (const nds of ways) {
+          for (let i = 0; i < nds.length - 1; i++) {
+            const a = rawNodes.get(nds[i]);
+            const b = rawNodes.get(nds[i + 1]);
+            if (!a || !b) continue;
+            if (!a.adj.includes(b.id)) a.adj.push(b.id);
+            if (!b.adj.includes(a.id)) b.adj.push(a.id);
+          }
+        }
+
+        // Filter connected nodes inside arena radius
+        const list = [];
+        const nodes = new Map();
+        for (const n of rawNodes.values()) {
+          if (n.adj.length > 0 && distanceMeters(centerLat, centerLng, n.lat, n.lng) <= radiusM * 0.98) {
+            nodes.set(n.id, n);
+            list.push(n);
+          }
+        }
+        // Prune adjacency links to kept nodes only
+        for (const n of list) {
+          n.adj = n.adj.filter(id => nodes.has(id));
+        }
+        const connected = list.filter(n => n.adj.length > 0);
+
+        if (connected.length >= 8) {
+          const cleanMap = new Map();
+          connected.forEach(n => cleanMap.set(n.id, n));
+          for (const n of connected) n.adj = n.adj.filter(id => cleanMap.has(id));
+          const finalNodes = connected.filter(n => n.adj.length > 0);
+          const finalMap = new Map();
+          finalNodes.forEach(n => finalMap.set(n.id, n));
+          state.roadGraph = { nodes: finalMap, list: finalNodes, ready: finalNodes.length >= 6 };
+          if (state.roadGraph.ready && state.config.navMode === 'roads') {
+            snapRoamingHagiToGraph();
+          }
+        } else {
+          state.roadGraph = null;
+        }
+      } catch (_) {
+        clearTimeout(timeoutId);
+        state.roadGraph = null;
+      } finally {
+        state.roadGraphLoading = false;
+        updateNavStatusBadge();
+      }
+    }
+
+    function findNearestGraphNode(lat, lng, minDistFromPlayerM = 0) {
+      if (!state.roadGraph || !state.roadGraph.ready) return null;
+      let best = null;
+      let bestScore = Infinity;
+      for (const n of state.roadGraph.list) {
+        if (minDistFromPlayerM > 0) {
+          const dp = distanceMeters(state.player.lat, state.player.lng, n.lat, n.lng);
+          if (dp < minDistFromPlayerM) continue;
+        }
+        const d = distanceMeters(lat, lng, n.lat, n.lng);
+        if (d < bestScore) { bestScore = d; best = n; }
+      }
+      return best;
+    }
+
+    function updateNavStatusBadge() {
+      const el = document.getElementById('hudNavStatus');
+      if (!el) return;
+      if (state.config.navMode === 'free') {
+        el.textContent = 'Free Roam';
+      } else if (state.roadGraphLoading) {
+        el.textContent = 'Mapping Paths…';
+      } else if (state.roadGraph && state.roadGraph.ready) {
+        el.textContent = 'On Paths & Streets';
+      } else {
+        el.textContent = 'Free Roam (Fallback)';
+      }
+    }
+
+    /* =========================================================================
+       6. CHROME-COMPLIANT SINGLE-STREAM GPS & ARENA AUTO-ANCHORING
+       ========================================================================= */
+    function checkInitialGpsPermission() {
+      if (!('geolocation' in navigator)) {
+        updateGpsBadges('unavailable', 'GPS Not Supported');
+        return;
+      }
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
+          // ONLY auto-start watchPosition on load if already 'granted'
+          if (perm.state === 'granted') {
+            startSingleGpsWatch(false);
+          } else {
+            updateGpsBadges('prompt', 'Tap Enable GPS');
+          }
+        }).catch(() => {
+          updateGpsBadges('prompt', 'Tap Enable GPS');
+        });
+      }
+    }
+
+    function startSingleGpsWatch(fromUserGesture) {
+      if (!('geolocation' in navigator)) {
+        if (fromUserGesture) showToast('Geolocation unsupported — try Indoor Sim Mode');
+        return;
+      }
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+      }
+      if (state.gpsFallbackTimer) {
+        clearTimeout(state.gpsFallbackTimer);
+        state.gpsFallbackTimer = null;
+      }
+
+      updateGpsBadges('searching', 'Locating Satellites…');
+      let receivedFix = false;
+
+      const onPos = (pos) => {
+        receivedFix = true;
+        if (state.gpsFallbackTimer) {
+          clearTimeout(state.gpsFallbackTimer);
+          state.gpsFallbackTimer = null;
+        }
+        const { latitude, longitude, accuracy, heading } = pos.coords;
+        if (typeof heading === 'number' && !Number.isNaN(heading)) {
+          state.player.heading = heading;
+        }
+        updatePlayerPosition(latitude, longitude, accuracy || 15, true);
+      };
+
+      const onErr = (err) => {
+        if (err && err.code === 1) {
+          updateGpsBadges('denied', 'GPS Denied — Use Sim');
+          if (fromUserGesture) showToast('GPS permission blocked. Enable location or Indoor Sim Mode.');
+        } else if (!state.player.hasRealFix) {
+          updateGpsBadges('prompt', 'Weak Signal');
+        }
+      };
+
+      // Single watchPosition stream (never fire simultaneous getCurrentPosition + watchPosition)
+      state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 20000
+      });
+
+      // Sequential 6-second fallback to enableHighAccuracy: false if no fix arrives
+      state.gpsFallbackTimer = setTimeout(() => {
+        if (!receivedFix && !state.player.hasRealFix) {
+          if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
+            enableHighAccuracy: false,
+            maximumAge: 15000,
+            timeout: 20000
+          });
+        }
+      }, 6000);
+    }
+
+    function updateGpsBadges(status, text) {
+      const hudDot = document.getElementById('hudGpsDot');
+      const hudTxt = document.getElementById('hudGpsText');
+      const setDot = document.getElementById('setupGpsDot');
+      const setTit = document.getElementById('setupGpsTitle');
+      const btnGps = document.getElementById('btnEnableGps');
+
+      let dotClass = 'bg-amber-600';
+      if (status === 'locked') dotClass = 'bg-emerald-600';
+      else if (status === 'denied' || status === 'unavailable') dotClass = 'bg-red-600';
+
+      if (hudDot) hudDot.className = `w-2.5 h-2.5 rounded-full inline-block ${dotClass}`;
+      if (setDot) setDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`;
+      if (hudTxt) hudTxt.textContent = text;
+      if (setTit) setTit.textContent = status === 'locked' ? `GPS Locked (${text})` : text;
+      if (btnGps && status === 'locked') btnGps.textContent = 'GPS Active ✓';
+    }
+
+    function updatePlayerPosition(lat, lng, accuracyM, isRealGps) {
+      const prevLat = state.player.lat;
+      const prevLng = state.player.lng;
+      const movedM = distanceMeters(prevLat, prevLng, lat, lng);
+
+      if (movedM > 1.2) {
+        state.player.heading = bearingDeg(prevLat, prevLng, lat, lng);
+      }
+
+      state.player.lat = lat;
+      state.player.lng = lng;
+      state.player.accuracy = Math.round(Math.max(4, accuracyM || 14));
+
+      if (isRealGps) {
+        state.player.hasRealFix = true;
+        updateGpsBadges('locked', `±${state.player.accuracy}m`);
+      } else if (state.config.simMode) {
+        updateGpsBadges('searching', 'Sim Mode');
+      }
+
+      if (playerMarker) {
+        playerMarker.setLatLng([lat, lng]);
+        playerMarker.setIcon(L.divIcon({
+          className: 'player-div-icon',
+          html: SVG.player(state.player.heading),
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
+        }));
+      }
+      if (accuracyCircle) {
+        accuracyCircle.setLatLng([lat, lng]);
+        accuracyCircle.setRadius(state.player.accuracy);
+      }
+
+      // Auto-anchor arena, terrain grid, path graph & roaming Hagi when first real GPS fix arrives!
+      if (isRealGps && !state.arenaAnchoredToRealGPS) {
+        state.arenaAnchoredToRealGPS = true;
+        relocateArenaTo(lat, lng, state.phase === 'hunting');
+        if (map) map.setView([lat, lng], 16);
+        showToast('Arena anchored to your live GPS position!');
+        return;
+      }
+
+      // Accumulate hunt stats & breadcrumb track
+      if (state.phase === 'hunting' && movedM >= 1.5 && movedM < 250) {
+        state.sessionDistM += movedM;
+        const newElev = sampleElevation(lat, lng);
+        if (newElev !== null && state.player.elevation !== null) {
+          const dElev = newElev - state.player.elevation;
+          if (dElev > 0.3) state.sessionClimbM += dElev;
+        }
+        state.player.elevation = newElev;
+        state.playerTrack.push({ lat, lng, t: performance.now() - state.sessionStartMs });
+      }
+    }
+
+    function relocateArenaTo(lat, lng, respawnActiveHagi) {
+      state.arenaCenter = { lat, lng };
+      if (arenaCircle) {
+        arenaCircle.setLatLng([lat, lng]);
+        arenaCircle.setRadius(state.config.arenaRadius);
+      }
+      fetchArenaElevationGrid(lat, lng, state.config.arenaRadius);
+      if (state.config.navMode === 'roads') {
+        fetchWalkablePathGraph(lat, lng, state.config.arenaRadius);
+      }
+      if (respawnActiveHagi && state.hagi.length > 0) {
+        state.playerTrack = [{ lat, lng, t: 0 }];
+        for (const h of state.hagi) {
+          const pt = pickSpawnCoordinates();
+          h.lat = pt.lat;
+          h.lng = pt.lng;
+          h.currNodeId = pt.nodeId || null;
+          h.targetNodeId = null;
+          h.track = [{ lat: pt.lat, lng: pt.lng, t: performance.now() - state.sessionStartMs }];
+          clearHoofprints(h);
+          if (h.marker) h.marker.setLatLng([h.lat, h.lng]);
+        }
+      }
+    }
+
+    /* =========================================================================
+       7. WILD HAGGIS PACK MANAGEMENT, EVASION AI & HOOFPRINTS
+       ========================================================================= */
+    let nextHaggisUid = 1;
+
+    function pickSpawnCoordinates() {
+      const r = state.config.arenaRadius;
+      const minD = Math.min(r * 0.42, Math.max(state.config.catchDist * 2.3, 55));
+      const maxD = r * 0.84;
+
+      if (state.config.navMode === 'roads' && state.roadGraph && state.roadGraph.ready) {
+        const candidates = state.roadGraph.list.filter(n => {
+          const dp = distanceMeters(state.player.lat, state.player.lng, n.lat, n.lng);
+          if (dp < minD) return false;
+          // Prefer scattered away from existing Hagi
+          for (const other of state.hagi) {
+            if (distanceMeters(other.lat, other.lng, n.lat, n.lng) < 35) return false;
+          }
+          return true;
+        });
+        const pool = candidates.length > 0 ? candidates : state.roadGraph.list;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        if (chosen) return { lat: chosen.lat, lng: chosen.lng, nodeId: chosen.id };
+      }
+
+      // Free Roam scattered angle
+      let bestPt = null;
+      let bestMinSep = -1;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const dist = minD + Math.random() * Math.max(20, maxD - minD);
+        const angle = Math.random() * 360;
+        const cand = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, dist, angle);
+        const dp = distanceMeters(state.player.lat, state.player.lng, cand.lat, cand.lng);
+        if (dp < state.config.catchDist * 1.8) continue;
+        let minSep = dp;
+        for (const other of state.hagi) {
+          minSep = Math.min(minSep, distanceMeters(other.lat, other.lng, cand.lat, cand.lng));
+        }
+        if (minSep > bestMinSep) {
+          bestMinSep = minSep;
+          bestPt = cand;
+        }
+      }
+      if (!bestPt) bestPt = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, Math.max(60, r * 0.6), Math.random() * 360);
+      return { lat: bestPt.lat, lng: bestPt.lng, nodeId: null };
+    }
+
+    function spawnSingleHaggis() {
+      const clan = HAGGIS_CLAN[state.nextClanIdx % HAGGIS_CLAN.length];
+      state.nextClanIdx++;
+      const spawn = pickSpawnCoordinates();
+      const id = nextHaggisUid++;
+      const heading = Math.random() * 360;
+      const nowRel = state.phase === 'hunting' ? Math.max(0, performance.now() - state.sessionStartMs) : 0;
+
+      const h = {
+        id,
+        clan,
+        lat: spawn.lat,
+        lng: spawn.lng,
+        heading,
+        flipX: heading > 180,
+        slopePct: 0,
+        speed: (state.config.minSpeed + state.config.maxSpeed) * 0.5,
+        currNodeId: spawn.nodeId,
+        targetNodeId: null,
+        burstUntilMs: 0,
+        burstCooldownMs: 0,
+        distSinceHoofM: 0,
+        distSinceTrackM: 0,
+        hoofs: [],
+        marker: null,
+        spottedMarker: null,
+        spottedAtMs: 0,
+        spottedLat: spawn.lat,
+        spottedLng: spawn.lng,
+        spawnedAtMs: performance.now(),
+        track: [{ lat: spawn.lat, lng: spawn.lng, t: nowRel }]
+      };
+
+      if (map) {
+        h.marker = L.marker([h.lat, h.lng], {
+          icon: L.divIcon({
+            className: 'haggis-div-icon',
+            html: SVG.haggis(h.clan, state.pinnedHaggisId === h.id, h.flipX, 0),
+            iconSize: [64, 64],
+            iconAnchor: [32, 46]
+          }),
+          zIndexOffset: 700
+        }).addTo(map);
+
+        // Tap-to-Pin Focus on any Haggis marker
+        h.marker.on('click', (ev) => {
+          if (ev && ev.originalEvent) ev.originalEvent.stopPropagation();
+          state.pinnedHaggisId = (state.pinnedHaggisId === h.id) ? null : h.id;
+          refreshAllHaggisIcons();
+          updateHudDisplay();
+          if (state.pinnedHaggisId === h.id) {
+            showToast(`Pinned tracking to ${h.clan.name}`);
+          }
+        });
+      }
+
+      state.hagi.push(h);
+      return h;
+    }
+
+    function clearHoofprints(h) {
+      if (!hoofLayerGroup) return;
+      for (const hf of h.hoofs) {
+        hoofLayerGroup.removeLayer(hf.marker);
+      }
+      h.hoofs = [];
+    }
+
+    function removeSingleHaggis(h) {
+      clearHoofprints(h);
+      if (h.marker && map) map.removeLayer(h.marker);
+      if (h.spottedMarker && map) map.removeLayer(h.spottedMarker);
+      state.hagi = state.hagi.filter(item => item.id !== h.id);
+      if (state.pinnedHaggisId === h.id) state.pinnedHaggisId = null;
+    }
+
+    function clearAllHagi() {
+      for (const h of [...state.hagi]) removeSingleHaggis(h);
+      state.hagi = [];
+      state.pinnedHaggisId = null;
+    }
+
+    function adjustLivePackSize(newSize) {
+      const clamped = Math.max(1, Math.min(10, Math.round(newSize)));
+      state.config.packSize = clamped;
+      syncConfigUI();
+
+      if (state.phase !== 'hunting') return;
+
+      while (state.hagi.length < clamped) {
+        spawnSingleHaggis();
+      }
+      while (state.hagi.length > clamped) {
+        // Remove excess unpinned Hagi farthest from player first
+        const unpinned = state.hagi.filter(h => h.id !== state.pinnedHaggisId);
+        const pool = unpinned.length > 0 ? unpinned : state.hagi;
+        pool.sort((a, b) =>
+          distanceMeters(state.player.lat, state.player.lng, b.lat, b.lng) -
+          distanceMeters(state.player.lat, state.player.lng, a.lat, a.lng)
+        );
+        removeSingleHaggis(pool[0]);
+      }
+      updateHudDisplay();
+    }
+
+    function snapRoamingHagiToGraph() {
+      if (!state.roadGraph || !state.roadGraph.ready) return;
+      for (const h of state.hagi) {
+        const nearest = findNearestGraphNode(h.lat, h.lng, 0);
+        if (nearest) {
+          h.currNodeId = nearest.id;
+          h.targetNodeId = nearest.id;
+        }
+      }
+    }
+
+    function chooseNextGraphTarget(h) {
+      const g = state.roadGraph;
+      if (!g || !g.ready) return null;
+      let curr = g.nodes.get(h.currNodeId);
+      if (!curr) {
+        curr = findNearestGraphNode(h.lat, h.lng, 0);
+        if (!curr) return null;
+        h.currNodeId = curr.id;
+      }
+      if (!curr.adj || curr.adj.length === 0) return null;
+
+      const diff = state.config.difficulty;
+      const awayBrng = bearingDeg(state.player.lat, state.player.lng, h.lat, h.lng);
+      let bestId = curr.adj[0];
+      let bestScore = -Infinity;
+
+      for (const candId of curr.adj) {
+        const cand = g.nodes.get(candId);
+        if (!cand) continue;
+        const distPlayer = distanceMeters(state.player.lat, state.player.lng, cand.lat, cand.lng);
+        const edgeBrng = bearingDeg(curr.lat, curr.lng, cand.lat, cand.lng);
+        let alignDiff = Math.abs(((edgeBrng - awayBrng + 540) % 360) - 180);
+        let score = distPlayer * 0.7 - alignDiff * 0.45;
+
+        // Inter-Haggis scatter separation across junctions
+        for (const other of state.hagi) {
+          if (other.id === h.id) continue;
+          const sep = distanceMeters(other.lat, other.lng, cand.lat, cand.lng);
+          if (sep < 70) score -= (70 - sep) * 1.3;
+        }
+
+        // Dead-end avoidance on Hard & Extreme
+        if ((diff === 'Hard' || diff === 'Extreme') && cand.adj.length <= 1) {
+          score -= 95;
+        }
+        // Slight randomness scaled inversely by difficulty
+        const jitter = diff === 'Easy' ? 85 : diff === 'Medium' ? 40 : 16;
+        score += (Math.random() - 0.5) * jitter;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = candId;
+        }
+      }
+      return bestId;
+    }
+
+    function stepHaggisAI(h, dtSec, nowMs) {
+      const diff = state.config.difficulty;
+      const distPlayer = distanceMeters(state.player.lat, state.player.lng, h.lat, h.lng);
+      const awarenessM = diff === 'Easy' ? 95 : diff === 'Medium' ? 175 : diff === 'Hard' ? 280 : 420;
+
+      // Sprint bursts on Hard / Extreme when player closes in
+      if ((diff === 'Hard' || diff === 'Extreme') && distPlayer < 75 && nowMs > h.burstCooldownMs) {
+        h.burstUntilMs = nowMs + 2600;
+        h.burstCooldownMs = nowMs + 9000;
+      }
+      const burstMult = nowMs < h.burstUntilMs ? 1.24 : 1.0;
+
+      const usingGraph = state.config.navMode === 'roads' && state.roadGraph && state.roadGraph.ready;
+
+      if (usingGraph) {
+        if (!h.targetNodeId) h.targetNodeId = chooseNextGraphTarget(h);
+        const targetNode = h.targetNodeId ? state.roadGraph.nodes.get(h.targetNodeId) : null;
+        if (targetNode) {
+          const dNode = distanceMeters(h.lat, h.lng, targetNode.lat, targetNode.lng);
+          h.heading = bearingDeg(h.lat, h.lng, targetNode.lat, targetNode.lng);
+          h.slopePct = computeSlopePercentAhead(h.lat, h.lng, h.heading);
+          h.speed = speedForSlope(h.slopePct) * burstMult;
+          const stepM = h.speed * dtSec;
+
+          if (dNode <= Math.max(2.2, stepM * 1.15)) {
+            h.lat = targetNode.lat;
+            h.lng = targetNode.lng;
+            h.currNodeId = targetNode.id;
+            h.targetNodeId = chooseNextGraphTarget(h);
+          } else {
+            const moved = offsetLatLng(h.lat, h.lng, stepM, h.heading);
+            h.lat = moved.lat;
+            h.lng = moved.lng;
+          }
+          postMoveHaggisUpdate(h, h.speed * dtSec, nowMs, distPlayer);
+          return;
+        }
+      }
+
+      // 2D Free Roam Steering (with player evasion, inter-Haggis separation & lateral boundary flanking)
+      let vx = Math.sin(h.heading * DEG2RAD) * 0.8;
+      let vy = Math.cos(h.heading * DEG2RAD) * 0.8;
+
+      // Evasion away from player
+      if (distPlayer < awarenessM) {
+        const awayBr = bearingDeg(state.player.lat, state.player.lng, h.lat, h.lng);
+        const weight = (1 - distPlayer / awarenessM) * (diff === 'Easy' ? 1.1 : diff === 'Medium' ? 1.9 : 2.8);
+        vx += Math.sin(awayBr * DEG2RAD) * weight;
+        vy += Math.cos(awayBr * DEG2RAD) * weight;
+      }
+
+      // Inter-Haggis separation steering so pack scatters down different hills
+      for (const other of state.hagi) {
+        if (other.id === h.id) continue;
+        const sepM = distanceMeters(other.lat, other.lng, h.lat, h.lng);
+        if (sepM < 85 && sepM > 0.1) {
+          const repBr = bearingDeg(other.lat, other.lng, h.lat, h.lng);
+          const repW = ((85 - sepM) / 85) * 1.75;
+          vx += Math.sin(repBr * DEG2RAD) * repW;
+          vy += Math.cos(repBr * DEG2RAD) * repW;
+        }
+      }
+
+      // Circular boundary containment & lateral flanking on Medium/Hard/Extreme
+      const distCenter = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, h.lat, h.lng);
+      const maxR = state.config.arenaRadius * 0.92;
+      if (distCenter > maxR * 0.78) {
+        const inwardBr = bearingDeg(h.lat, h.lng, state.arenaCenter.lat, state.arenaCenter.lng);
+        const urgency = Math.min(3.4, ((distCenter - maxR * 0.78) / (maxR * 0.22)) * 2.6);
+        vx += Math.sin(inwardBr * DEG2RAD) * urgency;
+        vy += Math.cos(inwardBr * DEG2RAD) * urgency;
+
+        if (diff !== 'Easy' && distPlayer < 140) {
+          // Flank tangentially instead of getting pinned straight against the boundary fence
+          const tangent1 = (inwardBr + 90) % 360;
+          const tangent2 = (inwardBr + 270) % 360;
+          const p1 = offsetLatLng(h.lat, h.lng, 20, tangent1);
+          const p2 = offsetLatLng(h.lat, h.lng, 20, tangent2);
+          const flankBr = distanceMeters(state.player.lat, state.player.lng, p1.lat, p1.lng) >=
+                          distanceMeters(state.player.lat, state.player.lng, p2.lat, p2.lng) ? tangent1 : tangent2;
+          vx += Math.sin(flankBr * DEG2RAD) * 1.85;
+          vy += Math.cos(flankBr * DEG2RAD) * 1.85;
+        }
+      }
+
+      // Gentle organic wander
+      const wander = (Math.random() - 0.5) * 0.45;
+      const desiredHeading = (Math.atan2(vx, vy) * RAD2DEG + wander * 35 + 360) % 360;
+      let delta = ((desiredHeading - h.heading + 540) % 360) - 180;
+      const maxTurn = 115 * dtSec;
+      delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
+      h.heading = (h.heading + delta + 360) % 360;
+
+      h.slopePct = computeSlopePercentAhead(h.lat, h.lng, h.heading);
+      h.speed = speedForSlope(h.slopePct) * burstMult;
+      const stepM = h.speed * dtSec;
+      let nextPt = offsetLatLng(h.lat, h.lng, stepM, h.heading);
+
+      // Hard clamp inside arena circle
+      const nextCenterD = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, nextPt.lat, nextPt.lng);
+      if (nextCenterD > state.config.arenaRadius * 0.96) {
+        const backBr = bearingDeg(state.arenaCenter.lat, state.arenaCenter.lng, nextPt.lat, nextPt.lng);
+        nextPt = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius * 0.95, backBr);
+        h.heading = (backBr + 135) % 360;
+      }
+
+      h.lat = nextPt.lat;
+      h.lng = nextPt.lng;
+      postMoveHaggisUpdate(h, stepM, nowMs, distPlayer);
+    }
+
+    function postMoveHaggisUpdate(h, stepM, nowMs, distPlayer) {
+      h.flipX = (h.heading > 180 && h.heading < 360);
+      h.distSinceHoofM += stepM;
+      h.distSinceTrackM += stepM;
+
+      // Record route breadcrumb every ~5m
+      if (h.distSinceTrackM >= 5) {
+        h.distSinceTrackM = 0;
+        h.track.push({ lat: h.lat, lng: h.lng, t: Math.max(0, nowMs - state.sessionStartMs) });
+      }
+
+      // Drop slope-colored hoofprints spaced naturally by speed (5-6 fading prints)
+      const hoofSpacingM = Math.max(4.5, Math.min(11, h.speed * 2.4));
+      if (h.distSinceHoofM >= hoofSpacingM && hoofLayerGroup) {
+        h.distSinceHoofM = 0;
+        let color = '#5c4033'; // Peat brown level
+        if (h.slopePct >= 3.5) color = '#c86d2d';      // Copper/amber uphill effort
+        else if (h.slopePct <= -3.5) color = '#1f7a7a'; // Highland teal downhill sprint
+
+        const hoofMarker = L.marker([h.lat, h.lng], {
+          icon: L.divIcon({
+            className: 'hoof-div-icon',
+            html: SVG.hoofprint(color, h.heading, 0.85),
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          }),
+          interactive: false,
+          zIndexOffset: 200
+        }).addTo(hoofLayerGroup);
+
+        h.hoofs.push({ marker: hoofMarker, color, angle: h.heading });
+        while (h.hoofs.length > 6) {
+          const oldest = h.hoofs.shift();
+          hoofLayerGroup.removeLayer(oldest.marker);
+        }
+        // Fade older prints smoothly without flashing
+        h.hoofs.forEach((hf, idx) => {
+          const op = 0.24 + ((idx + 1) / h.hoofs.length) * 0.64;
+          hf.marker.setIcon(L.divIcon({
+            className: 'hoof-div-icon',
+            html: SVG.hoofprint(hf.color, hf.angle, op),
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          }));
+        });
+      }
+
+      // Extreme Difficulty fog-of-heather: hide live marker when far (>135m) & drop static "Last Spotted Xs ago" marker
+      const isExtremeHidden = state.config.difficulty === 'Extreme' && distPlayer > 135;
+      if (h.marker) {
+        h.marker.setLatLng([h.lat, h.lng]);
+        const el = h.marker.getElement();
+        if (el) el.style.opacity = isExtremeHidden ? '0' : '1';
+        const tilt = Math.max(-14, Math.min(14, -h.slopePct * 0.9));
+        h.marker.setIcon(L.divIcon({
+          className: 'haggis-div-icon',
+          html: SVG.haggis(h.clan, state.pinnedHaggisId === h.id, h.flipX, tilt),
+          iconSize: [64, 64],
+          iconAnchor: [32, 46]
+        }));
+      }
+
+      if (isExtremeHidden && map) {
+        if (!h.spottedMarker || nowMs - h.spottedAtMs > 12000) {
+          h.spottedAtMs = nowMs;
+          h.spottedLat = h.lat;
+          h.spottedLng = h.lng;
+          if (!h.spottedMarker) {
+            h.spottedMarker = L.marker([h.spottedLat, h.spottedLng], {
+              icon: L.divIcon({
+                className: 'spotted-div-icon',
+                html: SVG.lastSpotted(h.clan.name, 0),
+                iconSize: [90, 34],
+                iconAnchor: [45, 10]
+              }),
+              interactive: false
+            }).addTo(map);
+          } else {
+            h.spottedMarker.setLatLng([h.spottedLat, h.spottedLng]);
+          }
+        }
+        if (h.spottedMarker) {
+          const secs = Math.max(1, Math.round((nowMs - h.spottedAtMs) / 1000));
+          h.spottedMarker.setIcon(L.divIcon({
+            className: 'spotted-div-icon',
+            html: SVG.lastSpotted(h.clan.name, secs),
+            iconSize: [90, 34],
+            iconAnchor: [45, 10]
+          }));
+        }
+      } else if (h.spottedMarker && map) {
+        map.removeLayer(h.spottedMarker);
+        h.spottedMarker = null;
+      }
+    }
+
+    function refreshAllHaggisIcons() {
+      for (const h of state.hagi) {
+        if (!h.marker) continue;
+        const tilt = Math.max(-14, Math.min(14, -h.slopePct * 0.9));
+        h.marker.setIcon(L.divIcon({
+          className: 'haggis-div-icon',
+          html: SVG.haggis(h.clan, state.pinnedHaggisId === h.id, h.flipX, tilt),
+          iconSize: [64, 64],
+          iconAnchor: [32, 46]
+        }));
+      }
+    }
+
+    function getTrackedHaggis() {
+      if (state.hagi.length === 0) return null;
+      if (state.pinnedHaggisId !== null) {
+        const pinned = state.hagi.find(h => h.id === state.pinnedHaggisId);
+        if (pinned) return pinned;
+        state.pinnedHaggisId = null;
+      }
+      let nearest = state.hagi[0];
+      let bestD = distanceMeters(state.player.lat, state.player.lng, nearest.lat, nearest.lng);
+      for (let i = 1; i < state.hagi.length; i++) {
+        const d = distanceMeters(state.player.lat, state.player.lng, state.hagi[i].lat, state.hagi[i].lng);
+        if (d < bestD) { bestD = d; nearest = state.hagi[i]; }
+      }
+      return nearest;
+    }
+
+    /* =========================================================================
+       8. HANDS-FREE VOICE CALLOUTS & WARM WOODBLOCK WEB AUDIO
+       ========================================================================= */
+    let audioCtx = null;
+
+    function ensureAudioContext() {
+      if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playWarmWoodblockTick(distM) {
+      if (!state.config.woodblockOn || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+
+        // Warm hollow woodblock resonance (680Hz -> 820Hz as player nears target)
+        const prox = Math.max(0, Math.min(1, 1 - distM / Math.max(120, state.config.arenaRadius)));
+        const baseFreq = 660 + prox * 170;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq * 1.18, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq, now + 0.045);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(baseFreq, now);
+        filter.Q.setValueAtTime(6.5, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.24, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.085);
+      } catch (_) {}
+    }
+
+    function playScottishPentatonicCaptureMelody() {
+      ensureAudioContext();
+      if (!audioCtx) return;
+      try {
+        // Cheerful Highland pentatonic phrase: D5 - E5 - F#5 - A5 - B5 - D6
+        const notes = [587.33, 659.25, 739.99, 880.00, 987.77, 1174.66];
+        const times = [0, 0.11, 0.22, 0.34, 0.48, 0.62];
+        const durs  = [0.10, 0.10, 0.11, 0.13, 0.13, 0.32];
+        const base = audioCtx.currentTime;
+
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, base + times[idx]);
+
+          gain.gain.setValueAtTime(0.001, base + times[idx]);
+          gain.gain.linearRampToValueAtTime(0.22, base + times[idx] + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, base + times[idx] + durs[idx]);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(base + times[idx]);
+          osc.stop(base + times[idx] + durs[idx] + 0.02);
+        });
+      } catch (_) {}
+    }
+
+    function speakTargetCallout(forceSpeak) {
+      if (!forceSpeak && !state.config.voiceOn) return;
+      if (!('speechSynthesis' in window)) {
+        if (forceSpeak) showToast('Voice synthesis unavailable on this browser');
+        return;
+      }
+      const target = getTrackedHaggis();
+      if (!target) return;
+
+      const dist = Math.round(distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng));
+      const brng = bearingDeg(state.player.lat, state.player.lng, target.lat, target.lng);
+      const rel = (brng - state.player.heading + 360) % 360;
+
+      let slopePhrase = 'on level ground';
+      if (target.slopePct >= 4) slopePhrase = 'climbing uphill';
+      else if (target.slopePct <= -4) slopePhrase = 'sprinting downhill';
+
+      let phrase = '';
+      if (state.config.voiceStyle === 'Clock-Face') {
+        const clk = clockDirection(rel);
+        phrase = `${target.clan.name} at ${clk.clock}, ${dist} meters, ${slopePhrase}.`;
+      } else {
+        phrase = `${target.clan.name}, ${dist} meters ${compassWord(brng)}, ${slopePhrase}.`;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(phrase);
+        utter.rate = 1.04;
+        utter.pitch = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    /* =========================================================================
+       9. HUD RENDERING, CAPTURE HANDLING & SCREEN WAKE LOCK
+       ========================================================================= */
+    function formatSlopeDescription(slopePct) {
+      const s = Math.round(slopePct);
+      const sign = s > 0 ? `+${s}%` : `${s}%`;
+      if (!state.elevationGrid) return 'Terrain Steady — Midpoint Pace';
+      if (slopePct >= 7) return `Climbing Steeply (${sign}) — Slowing`;
+      if (slopePct >= 2.5) return `Climbing Brae (${sign}) — Steady`;
+      if (slopePct <= -7) return `Steep Downhill (${sign}) — Sprinting!`;
+      if (slopePct <= -2.5) return `Running Downhill (${sign}) — Fast`;
+      return `Level Ground (${sign}) — Steady Pace`;
+    }
+
+    function updateHudDisplay() {
+      const target = getTrackedHaggis();
+      const btnAuto = document.getElementById('btnAutoNearest');
+      if (btnAuto) btnAuto.classList.toggle('hidden', state.pinnedHaggisId === null);
+
+      const pill = document.getElementById('hudScorePill');
+      if (pill) {
+        if (state.config.respawn) {
+          pill.textContent = `Caught: ${state.caughtCount} • ${state.hagi.length} Roaming`;
+        } else {
+          const total = state.caughtCount + state.hagi.length;
+          pill.textContent = `Caught ${state.caughtCount} / ${total}`;
+        }
+      }
+
+      const packSub = document.getElementById('lblPackSub');
+      if (packSub) packSub.textContent = `${state.hagi.length} Roaming`;
+
+      if (!target) return;
+
+      const dist = Math.round(distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng));
+      const brng = bearingDeg(state.player.lat, state.player.lng, target.lat, target.lng);
+      const rel = (brng - state.player.heading + 360) % 360;
+      const clk = clockDirection(rel);
+
+      const elDist = document.getElementById('hudDistance');
+      const elClock = document.getElementById('hudClockText');
+      const elName = document.getElementById('hudTargetName');
+      const elDot = document.getElementById('hudTartanDot');
+      const elArrow = document.getElementById('hudArrowWrap');
+      const elSlope = document.getElementById('hudSlopeStatus');
+
+      if (elDist) elDist.textContent = `${dist}m`;
+      if (elClock) {
+        elClock.textContent = state.config.voiceStyle === 'Clock-Face'
+          ? clk.label
+          : `${compassWord(brng)} • ${clk.clock}`;
+      }
+      if (elName) elName.textContent = target.clan.name;
+      if (elDot) elDot.style.background = target.clan.collar;
+      if (elArrow) elArrow.style.transform = `rotate(${rel.toFixed(0)}deg)`;
+      if (elSlope) elSlope.textContent = formatSlopeDescription(target.slopePct);
+    }
+
+    function checkCaptures(nowMs) {
+      for (const h of [...state.hagi]) {
+        const d = distanceMeters(state.player.lat, state.player.lng, h.lat, h.lng);
+        if (d <= state.config.catchDist) {
+          handleHaggisCaptured(h, nowMs);
+        }
+      }
+    }
+
+    function handleHaggisCaptured(h, nowMs) {
+      state.caughtCount++;
+      playScottishPentatonicCaptureMelody();
+
+      // Record capture route & fastest capture career metric
+      h.track.push({ lat: h.lat, lng: h.lng, t: Math.max(0, nowMs - state.sessionStartMs) });
+      state.caughtRoutes.push({
+        name: h.clan.name,
+        color: h.clan.collar,
+        points: [...h.track]
+      });
+
+      const catchDurSec = (nowMs - h.spawnedAtMs) / 1000;
+      state.career.totalCaught++;
+      if (state.career.fastestCatchSec === null || catchDurSec < state.career.fastestCatchSec) {
+        state.career.fastestCatchSec = Math.max(1, catchDurSec);
+      }
+      saveCareer();
+
+      removeSingleHaggis(h);
+
+      if (state.config.respawn) {
+        const newcomer = spawnSingleHaggis();
+        showToast(`Netted ${h.clan.name}! Wild ${newcomer.clan.name} spotted in the glen!`);
+        updateHudDisplay();
+      } else {
+        if (state.hagi.length === 0) {
+          finishHuntAndOpenReplay(true);
+        } else {
+          showToast(`Netted ${h.clan.name}! ${state.hagi.length} remaining!`);
+          updateHudDisplay();
+        }
+      }
+    }
+
+    async function requestScreenWakeLock() {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+        try {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+        } catch (_) {}
+      }
+    }
+
+    /* =========================================================================
+       10. HUNT LIFECYCLE & 6-SECOND MULTI-ROUTE CHASE REPLAY
+       ========================================================================= */
+    function startHuntSession() {
+      ensureAudioContext();
+      requestScreenWakeLock();
+
+      // Trigger GPS stream on direct user gesture ("Start the Hunt") if not indoor-only
+      if (!state.player.hasRealFix && !state.config.simMode) {
+        startSingleGpsWatch(true);
+      }
+
+      clearReplayLayers();
+      clearAllHagi();
+
+      // Anchor arena around player's current coordinates
+      state.arenaCenter = { lat: state.player.lat, lng: state.player.lng };
+      if (arenaCircle) {
+        arenaCircle.setLatLng([state.arenaCenter.lat, state.arenaCenter.lng]);
+        arenaCircle.setRadius(state.config.arenaRadius);
+      }
+
+      fetchArenaElevationGrid(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
+      if (state.config.navMode === 'roads') {
+        fetchWalkablePathGraph(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
+      }
+
+      state.caughtCount = 0;
+      state.caughtRoutes = [];
+      state.sessionStartMs = performance.now();
+      state.sessionDistM = 0;
+      state.sessionClimbM = 0;
+      state.lastVoiceCalloutMs = performance.now();
+      state.nextWoodblockMs = performance.now() + 500;
+      state.playerTrack = [{ lat: state.player.lat, lng: state.player.lng, t: 0 }];
+
+      for (let i = 0; i < state.config.packSize; i++) {
+        spawnSingleHaggis();
+      }
+
+      state.phase = 'hunting';
+      document.getElementById('setupModal').classList.add('hidden');
+      document.getElementById('replayModal').classList.add('hidden');
+      document.getElementById('hudLayer').classList.remove('hidden');
+      document.getElementById('btnCloseSetup').classList.remove('hidden');
+      document.getElementById('lblStartHuntBtn').textContent = 'Restart New Hunt';
+
+      syncBottomBar();
+      updateNavStatusBadge();
+      updateHudDisplay();
+
+      if (map) {
+        scheduleMapInvalidations();
+        if (arenaCircle) {
+          map.fitBounds(arenaCircle.getBounds(), { padding: [28, 28], maxZoom: 17 });
+        }
+      }
+    }
+
+    function finishHuntAndOpenReplay(isAllCaughtVictory) {
+      state.phase = 'replay';
+      const endRelMs = Math.max(1000, performance.now() - state.sessionStartMs);
+
+      state.playerTrack.push({ lat: state.player.lat, lng: state.player.lng, t: endRelMs });
+
+      // Include any remaining active Hagi routes so Endless Glen or partial finishes replay completely
+      for (const h of state.hagi) {
+        h.track.push({ lat: h.lat, lng: h.lng, t: endRelMs });
+        state.caughtRoutes.push({
+          name: `${h.clan.name} (Escaped)`,
+          color: h.clan.collar,
+          points: [...h.track]
+        });
+      }
+      clearAllHagi();
+
+      // Update career totals
+      state.career.totalHunts++;
+      state.career.totalDistM += state.sessionDistM;
+      saveCareer();
+
+      // Populate Replay UI Stats
+      document.getElementById('hudLayer').classList.add('hidden');
+      document.getElementById('setupModal').classList.add('hidden');
+      document.getElementById('replayModal').classList.remove('hidden');
+
+      document.getElementById('lblReplayBadge').textContent = isAllCaughtVictory
+        ? 'Glen Roundup Complete'
+        : 'Endless Glen Session Summary';
+      document.getElementById('lblReplayTitle').textContent = isAllCaughtVictory
+        ? 'Victory in the Heather!'
+        : 'The Hunt Concludes!';
+      document.getElementById('lblReplayCaughtPill').textContent = `${state.caughtCount} Caught`;
+      document.getElementById('statSessionDist').textContent = `${(state.sessionDistM / 1000).toFixed(2)} km`;
+      document.getElementById('statSessionGain').textContent = `+${Math.round(state.sessionClimbM)} m`;
+
+      const totalSecs = Math.max(1, Math.round(endRelMs / 1000));
+      const mins = Math.floor(totalSecs / 60);
+      const secs = String(totalSecs % 60).padStart(2, '0');
+      document.getElementById('statSessionTime').textContent = `${mins}:${secs}`;
+
+      buildChaseReplayOnMap();
+    }
+
+    function clearReplayLayers() {
+      state.replay.playing = false;
+      state.replay.playerMarker = null;
+      state.replay.haggisMarkers = [];
+      if (replayLayerGroup) replayLayerGroup.clearLayers();
+    }
+
+    function buildChaseReplayOnMap() {
+      if (!map || !replayLayerGroup) return;
+      clearReplayLayers();
+
+      const boundsPts = [];
+
+      // Player track polyline (solid Highland blue)
+      if (state.playerTrack.length >= 1) {
+        const latlngs = state.playerTrack.map(p => {
+          boundsPts.push([p.lat, p.lng]);
+          return [p.lat, p.lng];
+        });
+        if (latlngs.length >= 2) {
+          L.polyline(latlngs, { color: '#1d4ed8', weight: 4.5, opacity: 0.9 }).addTo(replayLayerGroup);
+        }
+        state.replay.playerMarker = L.circleMarker(latlngs[0], {
+          radius: 7, color: '#fbf7ef', weight: 2.5, fillColor: '#1d4ed8', fillOpacity: 1
+        }).addTo(replayLayerGroup);
+      }
+
+      // Caught / escaped Haggis route polylines (dashed tartan accent colors)
+      state.replay.haggisMarkers = [];
+      for (const route of state.caughtRoutes) {
+        if (!route.points || route.points.length === 0) continue;
+        const pts = route.points.map(p => {
+          boundsPts.push([p.lat, p.lng]);
+          return [p.lat, p.lng];
+        });
+        if (pts.length >= 2) {
+          L.polyline(pts, { color: route.color, weight: 3.5, dashArray: '7 6', opacity: 0.88 }).addTo(replayLayerGroup);
+        }
+        const m = L.circleMarker(pts[0], {
+          radius: 6, color: '#fbf7ef', weight: 2, fillColor: route.color, fillOpacity: 1
+        }).bindTooltip(route.name, { permanent: false, direction: 'top' }).addTo(replayLayerGroup);
+        state.replay.haggisMarkers.push({ marker: m, points: route.points });
+      }
+
+      if (boundsPts.length >= 2) {
+        map.fitBounds(L.latLngBounds(boundsPts), { padding: [40, 40], maxZoom: 17 });
+      }
+      scheduleMapInvalidations();
+
+      state.replay.progress = 0;
+      state.replay.playing = true;
+      state.replay.lastTickMs = performance.now();
+      const btn = document.getElementById('btnReplayPlayPause');
+      if (btn) btn.textContent = 'Pause';
+    }
+
+    function sampleTrackAtProgress(points, frac) {
+      if (!points || points.length === 0) return null;
+      if (points.length === 1) return points[0];
+      const maxT = points[points.length - 1].t || 1;
+      const targetT = frac * maxT;
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i + 1];
+        if (targetT >= a.t && targetT <= b.t) {
+          const span = (b.t - a.t) || 1;
+          const u = (targetT - a.t) / span;
+          return { lat: a.lat + (b.lat - a.lat) * u, lng: a.lng + (b.lng - a.lng) * u };
+        }
+      }
+      return points[points.length - 1];
+    }
+
+    function renderReplayFrame(frac) {
+      const clamped = Math.max(0, Math.min(1, frac));
+      const scrub = document.getElementById('rngReplayScrub');
+      if (scrub) scrub.value = String(Math.round(clamped * 1000));
+
+      if (state.replay.playerMarker && state.playerTrack.length > 0) {
+        const pt = sampleTrackAtProgress(state.playerTrack, clamped);
+        if (pt) state.replay.playerMarker.setLatLng([pt.lat, pt.lng]);
+      }
+      for (const item of state.replay.haggisMarkers) {
+        const pt = sampleTrackAtProgress(item.points, clamped);
+        if (pt) item.marker.setLatLng([pt.lat, pt.lng]);
+      }
+    }
+
+    /* =========================================================================
+       11. 60FPS MAIN GAME & REPLAY ANIMATION LOOP
+       ========================================================================= */
+    let lastFrameMs = performance.now();
+
+    function mainLoop(nowMs) {
+      const dtSec = Math.min(0.1, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+      lastFrameMs = nowMs;
+
+      if (state.phase === 'hunting') {
+        for (const h of state.hagi) {
+          stepHaggisAI(h, dtSec, nowMs);
+        }
+        checkCaptures(nowMs);
+        updateHudDisplay();
+
+        // Warm woodblock proximity cadence
+        const tracked = getTrackedHaggis();
+        if (tracked && state.config.woodblockOn && nowMs >= state.nextWoodblockMs) {
+          const distM = distanceMeters(state.player.lat, state.player.lng, tracked.lat, tracked.lng);
+          playWarmWoodblockTick(distM);
+          // Interval ranges smoothly from 280ms up close to 1800ms far away
+          const intervalMs = Math.max(260, Math.min(1850, 220 + distM * 4.8));
+          state.nextWoodblockMs = nowMs + intervalMs;
+        }
+
+        // Periodic hands-free voice callouts every 20 seconds
+        if (state.config.voiceOn && nowMs - state.lastVoiceCalloutMs >= 20000) {
+          state.lastVoiceCalloutMs = nowMs;
+          speakTargetCallout(false);
+        }
+      } else if (state.phase === 'replay' && state.replay.playing) {
+        const replayDt = (nowMs - state.replay.lastTickMs) / 6000; // 6-second full replay duration
+        state.replay.lastTickMs = nowMs;
+        state.replay.progress += replayDt;
+        if (state.replay.progress >= 1) {
+          state.replay.progress = 1;
+          state.replay.playing = false;
+          const btn = document.getElementById('btnReplayPlayPause');
+          if (btn) btn.textContent = 'Replay';
+        }
+        renderReplayFrame(state.replay.progress);
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    /* =========================================================================
+       12. SYNCHRONOUS NULL-SAFE UI BINDING & CONFIG CONTROLS
+       ========================================================================= */
+    function bind(id, event, fn) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener(event, fn);
+    }
+
+    function syncBottomBar() {
+      const grid = document.getElementById('bottomBarGrid');
+      const btnFin = document.getElementById('btnFinishHunt');
+      if (!grid || !btnFin) return;
+      if (state.config.respawn) {
+        btnFin.classList.remove('hidden');
+        grid.className = 'interactive grid grid-cols-4 gap-1.5';
+      } else {
+        btnFin.classList.add('hidden');
+        grid.className = 'interactive grid grid-cols-3 gap-2';
+      }
+    }
+
+    function syncConfigUI() {
+      const c = state.config;
+      const setTxt = (id, t) => { const n = document.getElementById(id); if (n) n.textContent = t; };
+      const setVal = (id, v) => { const n = document.getElementById(id); if (n) n.value = String(v); };
+
+      setTxt('lblPackCount', String(c.packSize));
+      setVal('rngPackSize', c.packSize);
+      setTxt('lblArenaRadius', `${c.arenaRadius}m`);
+      setVal('rngArenaRadius', c.arenaRadius);
+      setTxt('lblCatchDist', `${c.catchDist}m`);
+      setVal('rngCatchDist', c.catchDist);
+      setTxt('lblMinSpeed', `${c.minSpeed.toFixed(1)} m/s`);
+      setVal('rngMinSpeed', c.minSpeed);
+      setTxt('lblMaxSpeed', `${c.maxSpeed.toFixed(1)} m/s`);
+      setVal('rngMaxSpeed', c.maxSpeed);
+      setTxt('lblVoiceSub', c.voiceOn ? c.voiceStyle : 'Muted');
+
+      // Toggle button active classes
+      const togglePair = (idA, activeA, idB) => {
+        const a = document.getElementById(idA), b = document.getElementById(idB);
+        if (a) a.className = `${activeA ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-left`;
+        if (b) b.className = `${!activeA ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-left`;
+      };
+      togglePair('btnRespawnOff', !c.respawn, 'btnRespawnOn');
+
+      const navR = document.getElementById('btnNavRoads');
+      const navF = document.getElementById('btnNavFree');
+      if (navR) navR.className = `${c.navMode === 'roads' ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold`;
+      if (navF) navF.className = `${c.navMode === 'free' ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold`;
+
+      const btnSim = document.getElementById('btnToggleSim');
+      const dpad = document.getElementById('simDpadWrap');
+      if (btnSim) {
+        btnSim.textContent = c.simMode ? 'ON' : 'OFF';
+        btnSim.className = `${c.simMode ? 'btn-pine' : 'btn-parchment'} px-3 py-2 rounded-xl text-xs font-extrabold shrink-0`;
+      }
+      if (dpad) dpad.classList.toggle('hidden', !c.simMode);
+
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        const act = btn.dataset.diff === c.difficulty;
+        btn.className = `diff-btn ${act ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 text-xs font-bold`;
+      });
+
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        const act = btn.dataset.layer === c.mapStyle;
+        btn.className = `layer-btn ${act ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 text-xs font-bold`;
+      });
+
+      const btnVoice = document.getElementById('btnToggleVoice');
+      if (btnVoice) {
+        btnVoice.textContent = `Voice Callouts: ${c.voiceOn ? 'ON' : 'OFF'}`;
+        btnVoice.className = `${c.voiceOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-xs font-bold text-left`;
+      }
+      const btnStyle = document.getElementById('btnVoiceStyle');
+      if (btnStyle) btnStyle.textContent = `Callout Style: ${c.voiceStyle}`;
+
+      const btnWood = document.getElementById('btnToggleWoodblock');
+      if (btnWood) {
+        btnWood.textContent = `Warm Woodblock Proximity Tick: ${c.woodblockOn ? 'ON' : 'OFF'}`;
+        btnWood.className = `${c.woodblockOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-xs font-bold text-left sm:col-span-2`;
+      }
+
+      syncBottomBar();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // 1. Bind ALL UI controls synchronously before any async permission/network calls
+      loadCareer();
+
+      bind('btnEnableGps', 'click', () => startSingleGpsWatch(true));
+      bind('btnStartHunt', 'click', () => startHuntSession());
+      bind('btnCloseSetup', 'click', () => {
+        document.getElementById('setupModal').classList.add('hidden');
+        scheduleMapInvalidations();
+      });
+      bind('btnFieldRules', 'click', () => {
+        document.getElementById('setupModal').classList.remove('hidden');
+      });
+
+      // Presets
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = PRESETS[btn.dataset.preset];
+          if (!p) return;
+          document.querySelectorAll('.preset-btn').forEach(b => {
+            b.className = `preset-btn ${b === btn ? 'btn-pine' : 'btn-parchment'} rounded-2xl p-2.5 text-left`;
+          });
+          state.config.arenaRadius = p.arenaRadius;
+          state.config.catchDist = p.catchDist;
+          state.config.minSpeed = p.minSpeed;
+          state.config.maxSpeed = p.maxSpeed;
+          state.config.difficulty = p.difficulty;
+          state.config.navMode = p.navMode;
+          if (arenaCircle) arenaCircle.setRadius(state.config.arenaRadius);
+          adjustLivePackSize(p.packSize);
+          syncConfigUI();
+        });
+      });
+
+      // Pack size steppers & slider (both setup and live mid-game)
+      bind('btnPackMinus', 'click', () => adjustLivePackSize(state.config.packSize - 1));
+      bind('btnPackPlus', 'click', () => adjustLivePackSize(state.config.packSize + 1));
+      bind('rngPackSize', 'input', (e) => adjustLivePackSize(Number(e.target.value)));
+
+      // Respawn toggle
+      bind('btnRespawnOff', 'click', () => { state.config.respawn = false; syncConfigUI(); updateHudDisplay(); });
+      bind('btnRespawnOn', 'click', () => { state.config.respawn = true; syncConfigUI(); updateHudDisplay(); });
+
+      // Expandable Custom Field Rules
+      bind('btnToggleCustomRules', 'click', () => {
+        const body = document.getElementById('customRulesBody');
+        const chev = document.getElementById('lblCustomChevron');
+        if (!body) return;
+        const open = body.classList.toggle('hidden');
+        if (chev) chev.textContent = open ? '▼' : '▲';
+      });
+
+      // Indoor Sim Mode Toggle & D-Pad Steppers
+      bind('btnToggleSim', 'click', () => {
+        state.config.simMode = !state.config.simMode;
+        syncConfigUI();
+        showToast(state.config.simMode ? 'Indoor Sim ON: Tap map or use D-Pad to move' : 'Indoor Sim Locked OFF');
+      });
+      document.querySelectorAll('.sim-step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.config.simMode) return;
+          const brMap = { N: 0, E: 90, S: 180, W: 270 };
+          const br = brMap[btn.dataset.step] ?? 0;
+          const next = offsetLatLng(state.player.lat, state.player.lng, 16, br);
+          updatePlayerPosition(next.lat, next.lng, 6, false);
+        });
+      });
+
+      // Navigation Mode
+      bind('btnNavRoads', 'click', () => {
+        state.config.navMode = 'roads';
+        syncConfigUI();
+        updateNavStatusBadge();
+        if (!state.roadGraph && !state.roadGraphLoading) {
+          fetchWalkablePathGraph(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
+        } else if (state.roadGraph && state.roadGraph.ready) {
+          snapRoamingHagiToGraph();
+        }
+      });
+      bind('btnNavFree', 'click', () => {
+        state.config.navMode = 'free';
+        syncConfigUI();
+        updateNavStatusBadge();
+      });
+
+      // Sliders
+      bind('rngArenaRadius', 'input', (e) => {
+        state.config.arenaRadius = Number(e.target.value);
+        if (arenaCircle) arenaCircle.setRadius(state.config.arenaRadius);
+        syncConfigUI();
+      });
+      bind('rngCatchDist', 'input', (e) => {
+        state.config.catchDist = Number(e.target.value);
+        syncConfigUI();
+      });
+      bind('rngMinSpeed', 'input', (e) => {
+        state.config.minSpeed = Number(e.target.value);
+        if (state.config.minSpeed > state.config.maxSpeed) state.config.maxSpeed = state.config.minSpeed;
+        syncConfigUI();
+      });
+      bind('rngMaxSpeed', 'input', (e) => {
+        state.config.maxSpeed = Number(e.target.value);
+        if (state.config.maxSpeed < state.config.minSpeed) state.config.minSpeed = state.config.maxSpeed;
+        syncConfigUI();
+      });
+
+      // Difficulty & Map Layer buttons
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.config.difficulty = btn.dataset.diff;
+          syncConfigUI();
+        });
+      });
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        btn.addEventListener('click', () => setMapStyle(btn.dataset.layer));
+      });
+      bind('btnQuickLayer', 'click', () => {
+        const order = ['daylight', 'topo', 'dusk'];
+        const next = order[(order.indexOf(state.config.mapStyle) + 1) % order.length];
+        setMapStyle(next);
+      });
+
+      // Audio Toggles & HUD Bottom Thumb Bar
+      bind('btnToggleVoice', 'click', () => { state.config.voiceOn = !state.config.voiceOn; syncConfigUI(); });
+      bind('btnVoiceStyle', 'click', () => {
+        state.config.voiceStyle = state.config.voiceStyle === 'Compass' ? 'Clock-Face' : 'Compass';
+        syncConfigUI();
+        updateHudDisplay();
+      });
+      bind('btnToggleWoodblock', 'click', () => {
+        ensureAudioContext();
+        state.config.woodblockOn = !state.config.woodblockOn;
+        syncConfigUI();
+      });
+
+      bind('btnSpeakNow', 'click', () => speakTargetCallout(true));
+      bind('btnCenterMap', 'click', () => {
+        if (map) {
+          map.setView([state.player.lat, state.player.lng], Math.max(map.getZoom(), 16));
+          invalidateMapNow();
+        }
+      });
+      bind('btnAutoNearest', 'click', () => {
+        state.pinnedHaggisId = null;
+        refreshAllHaggisIcons();
+        updateHudDisplay();
+      });
+      bind('btnFinishHunt', 'click', () => finishHuntAndOpenReplay(false));
+
+      // Replay & Logbook Actions
+      bind('btnReplayPlayPause', 'click', () => {
+        const btn = document.getElementById('btnReplayPlayPause');
+        if (state.replay.progress >= 1) state.replay.progress = 0;
+        state.replay.playing = !state.replay.playing;
+        state.replay.lastTickMs = performance.now();
+        if (btn) btn.textContent = state.replay.playing ? 'Pause' : 'Play';
+      });
+      bind('rngReplayScrub', 'input', (e) => {
+        state.replay.playing = false;
+        const btn = document.getElementById('btnReplayPlayPause');
+        if (btn) btn.textContent = 'Play';
+        state.replay.progress = Number(e.target.value) / 1000;
+        renderReplayFrame(state.replay.progress);
+      });
+      bind('btnNewHuntFromReplay', 'click', () => {
+        clearReplayLayers();
+        document.getElementById('replayModal').classList.add('hidden');
+        document.getElementById('btnCloseSetup').classList.add('hidden');
+        document.getElementById('setupModal').classList.remove('hidden');
+        state.phase = 'setup';
+      });
+      bind('btnQuickRestart', 'click', () => startHuntSession());
+
+      bind('btnOpenLogbookHud', 'click', () => {
+        renderCareerStats();
+        document.getElementById('logbookModal').classList.remove('hidden');
+      });
+      bind('btnCloseLogbook', 'click', () => {
+        document.getElementById('logbookModal').classList.add('hidden');
+      });
+      bind('btnResetCareer', 'click', () => {
+        state.career = { totalCaught: 0, totalHunts: 0, totalDistM: 0, fastestCatchSec: null };
+        saveCareer();
+        showToast("Ghillie's Logbook reset");
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.phase === 'hunting') {
+          requestScreenWakeLock();
+        }
+      });
+
+      // 2. Sync UI state, load Leaflet with jsDelivr failover, initialize map & start 60fps loop
+      syncConfigUI();
+      ensureLeafletLoaded().then((ok) => {
+        if (ok) initMap();
+        else showToast('Map library blocked by network');
+      });
+      checkInitialGpsPermission();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
