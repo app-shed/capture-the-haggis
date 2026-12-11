@@ -2,12 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Capture the Haggis — Highland GPS Field Chase</title>
+  <title>Capture the Haggis — Highland GPS Runner's Chase</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -31,18 +28,26 @@
     .serif-heading { font-family: Georgia, "Times New Roman", serif; }
     .tabular { font-variant-numeric: tabular-nums; }
 
-    /* Hosted Map & Tailwind Preflight Overrides */
+    /* Hosted Map, Scoped Dusk Filter & Tailwind Preflight Tile Fixes */
     #map {
       position: fixed; inset: 0;
       width: 100vw; height: 100vh; height: 100dvh;
       z-index: 0; isolation: isolate;
       background: #e9e2d0;
     }
+    #map.map-dusk,
+    #map.map-dusk.leaflet-container {
+      background: #121a1d !important;
+    }
+    #map.map-dusk .leaflet-tile-pane {
+      filter: invert(0.92) hue-rotate(185deg) saturate(0.75) brightness(0.88) contrast(1.06);
+    }
     .leaflet-container {
       width: 100% !important; height: 100% !important;
-      background: #e9e2d0 !important;
+      background: #e9e2d0;
       font-family: inherit;
     }
+    #map .leaflet-tile,
     .leaflet-container img.leaflet-tile,
     .leaflet-pane img,
     .leaflet-container svg {
@@ -56,21 +61,21 @@
     }
     .leaflet-control-attribution {
       font-size: 9px !important;
-      background: rgba(251, 247, 239, 0.85) !important;
+      background: rgba(251, 247, 239, 0.86) !important;
       color: #374151 !important;
     }
 
-    /* Z-Index Stacking Layers */
+    /* Strict Z-Index Stacking */
     .hud-overlay {
       position: fixed; inset: 0; z-index: 1200;
       pointer-events: none;
       display: flex; flex-direction: column; justify-content: space-between;
-      padding: max(0.6rem, env(safe-area-inset-top)) 0.7rem max(0.7rem, env(safe-area-inset-bottom));
+      padding: max(0.55rem, env(safe-area-inset-top)) 0.65rem max(0.65rem, env(safe-area-inset-bottom));
     }
     .interactive { pointer-events: auto; }
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 2500;
-      background: rgba(18, 46, 34, 0.72);
+      background: rgba(18, 46, 34, 0.74);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
       display: flex; align-items: center; justify-content: center;
@@ -98,11 +103,15 @@
       transition: transform 0.1s ease;
     }
     .btn-heather:active { transform: scale(0.98); }
-
-    input[type="range"] {
-      accent-color: #1b4332;
-      cursor: pointer;
+    .btn-brass {
+      background: #b08938; color: #fbf7ef;
+      border: 1.5px solid #8c6b28;
+      transition: transform 0.1s ease;
     }
+    .btn-brass:active { transform: scale(0.98); }
+
+    input[type="range"] { accent-color: #1b4332; cursor: pointer; }
+    input[type="checkbox"] { accent-color: #6d4c7d; cursor: pointer; }
     .haggis-div-icon, .player-div-icon, .hoof-div-icon, .spotted-div-icon {
       background: transparent !important;
       border: none !important;
@@ -111,19 +120,19 @@
 </head>
 <body>
 
-  <!-- FULLSCREEN LEAFLET MAP -->
-  <div id="map" aria-label="Highland Chase Map"></div>
+  <!-- FULLSCREEN LEAFLET MAP (z-index: 0, isolated) -->
+  <div id="map" aria-label="Highland Runner Chase Map"></div>
 
   <!-- TOAST NOTIFICATION BANNER -->
-  <div id="toastBanner" class="fixed top-3 left-1/2 -translate-x-1/2 z-[2600] hidden pointer-events-none px-4 py-2 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-bold shadow-lg border border-[#b08938]/50 whitespace-nowrap"></div>
+  <div id="toastBanner" class="fixed top-3 left-1/2 -translate-x-1/2 z-[2600] hidden pointer-events-none px-4 py-2 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-bold shadow-lg border border-[#b08938]/70 whitespace-nowrap"></div>
 
-  <!-- LIVE HUNT HUD (z-index: 1200) -->
+  <!-- LIVE RUNNER HUD (z-index: 1200) -->
   <div id="hudLayer" class="hud-overlay hidden">
     <!-- 1-SECOND GLANCE RUNNER'S HEADER -->
-    <div class="w-full max-w-lg mx-auto flex flex-col gap-2">
-      <div class="card-parchment interactive rounded-2xl p-3">
+    <div class="w-full max-w-lg mx-auto flex flex-col gap-1.5">
+      <div class="card-parchment interactive rounded-2xl p-2.5 sm:p-3">
         <div class="flex items-center justify-between gap-2.5">
-          <!-- Rotating Turn Arrow -->
+          <!-- Large Rotating Relative Turn Arrow -->
           <div class="w-14 h-14 rounded-xl bg-[#1b4332] text-[#fbf7ef] flex items-center justify-center shrink-0 shadow-inner">
             <div id="hudArrowWrap" class="w-9 h-9 flex items-center justify-center" style="transform: rotate(0deg);">
               <svg viewBox="0 0 36 36" class="w-8 h-8" fill="none">
@@ -132,14 +141,14 @@
             </div>
           </div>
 
-          <!-- Giant Distance & Target Name -->
+          <!-- Giant Tabular Target Distance & Clock/Compass Direction -->
           <div class="flex-1 min-w-0">
             <div class="flex items-baseline gap-2 flex-wrap">
               <span id="hudDistance" class="text-3xl sm:text-4xl font-black tracking-tight tabular text-[#122e22]">--m</span>
               <span id="hudClockText" class="text-xs font-extrabold uppercase tracking-wide text-[#6d4c7d] truncate">Scanning Glen</span>
             </div>
             <div class="flex items-center gap-1.5 mt-0.5">
-              <span id="hudTartanDot" class="w-3 h-3 rounded-full inline-block shrink-0 border border-black/25" style="background:#b91c1c;"></span>
+              <span id="hudTartanDot" class="w-3 h-3 rounded-full inline-block shrink-0 border border-black/25" style="background:#c1121f;"></span>
               <span id="hudTargetName" class="text-sm font-extrabold text-[#1f2937] truncate">Hamish</span>
               <button id="btnAutoNearest" type="button" class="hidden ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#b08938] text-white shadow-sm">
                 Auto Nearest ✕
@@ -147,41 +156,62 @@
             </div>
           </div>
 
-          <!-- Caught/Roaming Pill & Quiet Static GPS Dot -->
+          <!-- Caught/Roaming Badge & Quiet Non-Flashing GPS Indicator -->
           <div class="flex flex-col items-end gap-1 shrink-0">
             <div id="hudScorePill" class="px-2.5 py-1 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-extrabold tabular">
-              Caught 0 / 3
+              Caught 0 / 4
             </div>
             <div class="flex items-center gap-1.5 text-[11px] font-bold text-[#374151] tabular">
               <span id="hudGpsDot" class="w-2.5 h-2.5 rounded-full inline-block bg-amber-600"></span>
-              <span id="hudGpsText">Sim / Wait</span>
+              <span id="hudGpsText">Wait GPS</span>
             </div>
           </div>
         </div>
 
-        <!-- Slope Status & Active Nav Pill -->
-        <div class="mt-2 pt-2 border-t border-[#dfd5c0] flex items-center justify-between gap-2 text-xs">
+        <!-- Compact High-Contrast Runner Telemetry Strip -->
+        <div class="mt-2 pt-1.5 border-t border-[#dfd5c0] grid grid-cols-3 gap-1.5 text-center bg-[#f3ecdd] rounded-xl px-2 py-1.5">
+          <div>
+            <span class="block text-[9px] font-extrabold uppercase tracking-wider text-[#4b5563]">Run Time</span>
+            <span id="hudRunTime" class="text-xs sm:text-sm font-black tabular text-[#122e22]">00:00</span>
+          </div>
+          <div class="border-x border-[#dfd5c0]">
+            <span class="block text-[9px] font-extrabold uppercase tracking-wider text-[#4b5563]">Distance</span>
+            <span id="hudRunDist" class="text-xs sm:text-sm font-black tabular text-[#122e22]">0.00 km</span>
+          </div>
+          <div>
+            <span class="block text-[9px] font-extrabold uppercase tracking-wider text-[#4b5563]">Pace</span>
+            <span id="hudRunPace" class="text-xs sm:text-sm font-black tabular text-[#6d4c7d]">--:-- /km</span>
+          </div>
+        </div>
+
+        <!-- Plain-English Slope / Fartlek Surge Cue & Live Retryable Path Status Pill -->
+        <div class="mt-1.5 flex items-center justify-between gap-2 text-xs">
           <span id="hudSlopeStatus" class="font-bold text-[#1b4332] truncate">Level Ground (0%) — Steady Pace</span>
-          <span id="hudNavStatus" class="px-2 py-0.5 rounded-md bg-[#efe7d6] text-[#4b5563] font-bold text-[11px] shrink-0">Free Roam</span>
+          <button id="hudNavStatus" type="button" class="px-2.5 py-0.5 rounded-md bg-[#efe7d6] text-[#122e22] border border-[#d6c8ad] font-bold text-[11px] shrink-0">
+            Loading Paths…
+          </button>
         </div>
       </div>
 
-      <!-- Quick Floating Controls Row (Map Layer & Logbook) -->
+      <!-- Quick Map Style Switcher, Pause Banner & Ghillie's Logbook -->
       <div class="flex items-center justify-between gap-2">
-        <button id="btnQuickLayer" type="button" class="interactive btn-parchment rounded-xl px-3 py-2 text-xs font-extrabold shadow flex items-center gap-1.5">
+        <button id="btnQuickLayer" type="button" class="interactive btn-parchment rounded-xl px-3 py-1.5 text-xs font-extrabold shadow flex items-center gap-1.5">
           <span>Map:</span>
           <span id="lblQuickLayer" class="text-[#1b4332]">Daylight Paths</span>
         </button>
-        <button id="btnOpenLogbookHud" type="button" class="interactive btn-parchment rounded-xl px-3 py-2 text-xs font-extrabold shadow">
-          Ghillie's Logbook
+        <div id="hudPausedBadge" class="hidden px-3 py-1.5 rounded-xl bg-[#b08938] text-white text-xs font-black uppercase tracking-wider shadow">
+          Paused at Crossing
+        </div>
+        <button id="btnOpenLogbookHud" type="button" class="interactive btn-parchment rounded-xl px-3 py-1.5 text-xs font-extrabold shadow">
+          Runner Logbook
         </button>
       </div>
     </div>
 
-    <!-- OPTIONAL INDOOR SIM FLOATING D-PAD (Hidden unless Indoor Sim Mode is ON) -->
+    <!-- OPTIONAL INDOOR SIM FLOATING D-PAD (Strictly hidden unless Indoor Sim Mode is ON) -->
     <div id="simDpadWrap" class="hidden w-full max-w-lg mx-auto my-auto flex justify-end pointer-events-none">
       <div class="interactive card-parchment rounded-2xl p-2 shadow-lg flex flex-col items-center gap-1 opacity-95">
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#6d4c7d]">Sim Walk</span>
+        <span id="lblSimSpeedTag" class="text-[10px] font-extrabold uppercase tracking-wider text-[#6d4c7d]">Sim Tempo</span>
         <button data-step="N" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">▲</button>
         <div class="flex gap-1">
           <button data-step="W" type="button" class="sim-step-btn btn-parchment w-11 h-10 rounded-xl font-black text-sm">◀</button>
@@ -191,24 +221,28 @@
       </div>
     </div>
 
-    <!-- BOTTOM THUMB BAR (52px+ tall ergonomic buttons) -->
+    <!-- WET-THUMB BOTTOM BAR (52px+ tall buttons: Speak, Pause/Resume, View, Rules, Finish) -->
     <div class="w-full max-w-lg mx-auto">
-      <div id="bottomBarGrid" class="interactive grid grid-cols-3 gap-2">
-        <button id="btnSpeakNow" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
-          <span>Speak Now</span>
-          <span id="lblVoiceSub" class="text-[10px] font-semibold text-[#6d4c7d]">Compass</span>
+      <div id="bottomBarGrid" class="interactive grid grid-cols-5 gap-1.5">
+        <button id="btnSpeakNow" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Speak</span>
+          <span id="lblVoiceSub" class="text-[10px] font-semibold text-[#6d4c7d] truncate max-w-full">Compass</span>
         </button>
-        <button id="btnCenterMap" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
-          <span>Center Map</span>
-          <span class="text-[10px] font-semibold text-[#4b5563]">Find Me</span>
+        <button id="btnPauseRun" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight">
+          <span id="lblPauseMain">Pause</span>
+          <span id="lblPauseSub" class="text-[10px] font-semibold text-[#4b5563]">Crossing</span>
         </button>
-        <button id="btnFieldRules" type="button" class="btn-pine min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
-          <span>Field Rules</span>
-          <span id="lblPackSub" class="text-[10px] font-semibold text-[#dfd5c0]">3 Roaming</span>
+        <button id="btnCycleView" type="button" class="btn-parchment min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>View</span>
+          <span id="lblViewSub" class="text-[10px] font-semibold text-[#1b4332]">Runner</span>
         </button>
-        <button id="btnFinishHunt" type="button" class="hidden btn-heather min-h-[54px] rounded-2xl px-3 py-2 font-extrabold text-xs sm:text-sm shadow-md flex flex-col items-center justify-center leading-tight">
-          <span>Finish Hunt</span>
-          <span class="text-[10px] font-semibold text-white/80">View Replay</span>
+        <button id="btnFieldRules" type="button" class="btn-pine min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Rules</span>
+          <span id="lblPackSub" class="text-[10px] font-semibold text-[#dfd5c0]">4 Active</span>
+        </button>
+        <button id="btnFinishHunt" type="button" class="btn-heather min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight">
+          <span>Finish</span>
+          <span class="text-[10px] font-semibold text-white/80">Summary</span>
         </button>
       </div>
     </div>
@@ -216,155 +250,168 @@
 
   <!-- SETUP & FIELD RULES MODAL (100dvh, scrollable body + sticky bottom Start bar, z-index: 2500) -->
   <div id="setupModal" class="modal-backdrop">
-    <div class="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] max-w-lg card-parchment sm:rounded-3xl flex flex-col overflow-hidden">
+    <div class="w-full h-[100dvh] sm:h-auto sm:max-h-[94dvh] max-w-lg card-parchment sm:rounded-3xl flex flex-col overflow-hidden">
       <!-- Header -->
       <div class="px-5 py-3.5 bg-[#1b4332] text-[#fbf7ef] flex items-center justify-between shrink-0">
         <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#e6c87c] block">Ordnance Field Guide</span>
+          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#e6c87c] block">Ordnance Runner's Edition • Up to 15 km</span>
           <h1 class="serif-heading text-xl font-bold leading-tight">Capture the Haggis</h1>
         </div>
         <button id="btnCloseSetup" type="button" class="hidden px-3 py-1.5 rounded-xl bg-white/15 text-xs font-extrabold hover:bg-white/25">
-          Resume Hunt ✕
+          Resume Run ✕
         </button>
       </div>
 
       <!-- Scrollable Body -->
-      <div class="flex-1 overflow-y-auto p-4 space-y-4">
-        <!-- GPS Status & Chrome User-Gesture Button -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-3.5">
+        <!-- Chrome User-Gesture GPS Card -->
         <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3 flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               <span id="setupGpsDot" class="w-2.5 h-2.5 rounded-full bg-amber-600 shrink-0"></span>
-              <span id="setupGpsTitle" class="text-xs font-extrabold text-[#122e22] truncate">GPS Ready to Connect</span>
+              <span id="setupGpsTitle" class="text-xs font-extrabold text-[#122e22] truncate">GPS Ready for Your Run</span>
             </div>
-            <p id="setupGpsSub" class="text-[11px] text-[#4b5563] mt-0.5">Tap Enable GPS outdoors, or try Indoor Sim in Custom Rules.</p>
+            <p class="text-[11px] text-[#4b5563] mt-0.5">Tap Enable GPS outdoors, or test indoors via Sim Mode below.</p>
           </div>
           <button id="btnEnableGps" type="button" class="btn-pine px-3.5 py-2.5 rounded-xl text-xs font-extrabold shrink-0">
             Enable GPS
           </button>
         </div>
 
-        <!-- 3 One-Tap Presets -->
+        <!-- 4 One-Tap Runner Presets -->
         <div>
-          <label class="block text-xs font-extrabold uppercase tracking-wider text-[#1b4332] mb-1.5">1. Select Field Preset</label>
-          <div class="grid grid-cols-3 gap-2">
-            <button data-preset="stroll" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
-              <div class="text-xs font-black text-[#122e22]">Wee Stroll</div>
-              <div class="text-[10px] text-[#4b5563] mt-0.5">200m • Gentle</div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-[#1b4332] mb-1.5">1. Runner Workout Preset</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-preset="recovery" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black">Recovery Jog</div>
+              <div class="text-[10px] opacity-80 mt-0.5">800m • 2 Hagi • 11:07–5:33/km</div>
             </button>
-            <button data-preset="park" type="button" class="preset-btn btn-pine rounded-2xl p-2.5 text-left">
-              <div class="text-xs font-black">Park Chase</div>
-              <div class="text-[10px] opacity-80 mt-0.5">450m • 3 Hagi</div>
+            <button data-preset="tempo5k" type="button" class="preset-btn btn-pine rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black">5K Park Tempo</div>
+              <div class="text-[10px] opacity-85 mt-0.5">2.5 km • 4 Hagi • 7:35–3:53/km</div>
             </button>
-            <button data-preset="fell" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
-              <div class="text-xs font-black text-[#122e22]">Fell Runner</div>
-              <div class="text-[10px] text-[#4b5563] mt-0.5">900m • Fast</div>
+            <button data-preset="fartlek10k" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black">10K Fartlek</div>
+              <div class="text-[10px] opacity-80 mt-0.5">6.0 km • 6 Hagi • Endless Surges</div>
+            </button>
+            <button data-preset="ultra15k" type="button" class="preset-btn btn-parchment rounded-2xl p-2.5 text-left">
+              <div class="text-xs font-black">15K Fell &amp; Ultra</div>
+              <div class="text-[10px] opacity-80 mt-0.5">15.0 km • 10 Hagi • Extreme</div>
             </button>
           </div>
         </div>
 
-        <!-- Number of Hagi Roaming (1 to 10) via Slider & [-] / [+] Steppers -->
-        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3.5">
-          <div class="flex items-center justify-between mb-2">
+        <!-- Arena Radius (100m to 15,000m / 15.0 km) with Adaptive Steppers & Quick Chips -->
+        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
             <div>
-              <span class="text-xs font-extrabold text-[#122e22] block">Hagi Roaming in Pack</span>
-              <span class="text-[11px] text-[#4b5563]">Adjusts live mid-hunt (1 to 10)</span>
+              <span class="text-xs font-extrabold text-[#122e22] block">Run Arena Radius</span>
+              <span class="text-[11px] text-[#4b5563]">Streams roads dynamically up to 15.0 km</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <button id="btnPackMinus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">−</button>
-              <span id="lblPackCount" class="w-8 text-center font-black text-base tabular text-[#1b4332]">3</span>
-              <button id="btnPackPlus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">+</button>
+              <button id="btnRadiusMinus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">−</button>
+              <span id="lblArenaRadius" class="min-w-[64px] text-center font-black text-sm tabular text-[#1b4332]">2.50 km</span>
+              <button id="btnRadiusPlus" type="button" class="btn-parchment w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">+</button>
             </div>
           </div>
-          <input id="rngPackSize" type="range" min="1" max="10" step="1" value="3" class="w-full">
+          <input id="rngArenaRadius" type="range" min="100" max="15000" step="50" value="2500" class="w-full">
+          <div class="grid grid-cols-6 gap-1 pt-0.5">
+            <button data-rchip="500" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">500m</button>
+            <button data-rchip="1500" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">1.5km</button>
+            <button data-rchip="3000" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">3km</button>
+            <button data-rchip="5000" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">5km</button>
+            <button data-rchip="10000" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">10km</button>
+            <button data-rchip="15000" type="button" class="radius-chip btn-parchment rounded-lg py-1 text-[11px] font-extrabold">15km</button>
+          </div>
         </div>
 
-        <!-- Respawn Toggle: OFF ("Roundup") vs ON ("Endless Glen") -->
-        <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3.5">
-          <span class="text-xs font-extrabold text-[#122e22] block mb-2">Hunt Mode (Respawn)</span>
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btnRespawnOff" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-left">
-              <div class="text-xs font-extrabold">Roundup (OFF)</div>
-              <div class="text-[10px] opacity-85">Catch all Hagi to win</div>
-            </button>
-            <button id="btnRespawnOn" type="button" class="btn-parchment rounded-xl py-2.5 px-3 text-left">
-              <div class="text-xs font-extrabold">Endless Glen (ON)</div>
-              <div class="text-[10px] opacity-80">Caught Hagi respawn</div>
-            </button>
+        <!-- Pack Size (1 to 10) & Respawn Toggle -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-extrabold text-[#122e22]">Hagi Pack (1–10)</span>
+              <div class="flex items-center gap-1">
+                <button id="btnPackMinus" type="button" class="btn-parchment w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center">−</button>
+                <span id="lblPackCount" class="w-7 text-center font-black text-sm tabular text-[#1b4332]">4</span>
+                <button id="btnPackPlus" type="button" class="btn-parchment w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center">+</button>
+              </div>
+            </div>
+            <input id="rngPackSize" type="range" min="1" max="10" step="1" value="4" class="w-full">
+          </div>
+
+          <div class="rounded-2xl bg-[#f3ecdd] border border-[#d8cbb2] p-3">
+            <span class="text-xs font-extrabold text-[#122e22] block mb-1.5">Respawn Mode</span>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btnRespawnOff" type="button" class="btn-pine rounded-xl py-2 px-2 text-center">
+                <div class="text-[11px] font-extrabold">Roundup</div>
+                <div class="text-[9px] opacity-80">Clear Pack</div>
+              </button>
+              <button id="btnRespawnOn" type="button" class="btn-parchment rounded-xl py-2 px-2 text-center">
+                <div class="text-[11px] font-extrabold">Endless Glen</div>
+                <div class="text-[9px] opacity-80">Ahead Flow</div>
+              </button>
+            </div>
           </div>
         </div>
 
         <!-- Expandable Custom Field Rules -->
         <div class="rounded-2xl border border-[#d8cbb2] bg-[#f7f1e5] overflow-hidden">
           <button id="btnToggleCustomRules" type="button" class="w-full px-4 py-3 flex items-center justify-between text-left font-extrabold text-xs text-[#1b4332]">
-            <span>Custom Field Rules & Indoor Sim Mode</span>
+            <span>Pace Tuning, Roads/Trails, Audio Coach &amp; Sim Mode</span>
             <span id="lblCustomChevron" class="text-sm">▼</span>
           </button>
 
-          <div id="customRulesBody" class="hidden px-4 pb-4 pt-1 space-y-3.5 border-t border-[#e2d7c1]">
-            <!-- Indoor Sim Mode Lock -->
-            <div class="rounded-xl bg-[#efe6d4] p-3 flex items-center justify-between gap-3">
+          <div id="customRulesBody" class="hidden px-4 pb-4 pt-2 space-y-3.5 border-t border-[#e2d7c1]">
+            <!-- Haggis Speed & Live Runner Pace Equivalents (MM:SS /km) -->
+            <div class="space-y-2.5">
               <div>
-                <div class="text-xs font-extrabold text-[#122e22]">Indoor Sim Mode (Tap Map / D-Pad)</div>
-                <div class="text-[11px] text-[#4b5563]">Locked OFF by default so outdoor taps never teleport you</div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Min Speed (Uphill +10% Slog)</span>
+                  <span id="lblMinSpeed" class="tabular font-extrabold text-[#c86d2d]">2.2 m/s (7:35 /km)</span>
+                </div>
+                <input id="rngMinSpeed" type="range" min="0.4" max="8.5" step="0.1" value="2.2" class="w-full">
               </div>
-              <button id="btnToggleSim" type="button" class="btn-parchment px-3 py-2 rounded-xl text-xs font-extrabold shrink-0">
-                OFF
-              </button>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Max Speed (Downhill -10% Sprint)</span>
+                  <span id="lblMaxSpeed" class="tabular font-extrabold text-[#1f7a7a]">4.3 m/s (3:53 /km)</span>
+                </div>
+                <input id="rngMaxSpeed" type="range" min="0.4" max="8.5" step="0.1" value="4.3" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Catch Net Radius (GPS Tree Cover)</span>
+                  <span id="lblCatchDist" class="tabular font-extrabold text-[#1b4332]">25m</span>
+                </div>
+                <input id="rngCatchDist" type="range" min="12" max="60" step="1" value="25" class="w-full">
+              </div>
             </div>
 
             <!-- Navigation Toggle: Sticks to Roads & Paths vs Free Roam -->
-            <div>
-              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Haggis Footing & Navigation</span>
+            <div class="rounded-xl bg-[#efe6d4] p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-[#122e22]">Haggis Footing &amp; Sector Paths</span>
+                <button id="setupNavStatusBtn" type="button" class="px-2 py-0.5 rounded-md bg-[#fbf7ef] border border-[#d6c8ad] text-[11px] font-bold text-[#1b4332]">
+                  Loading Paths…
+                </button>
+              </div>
               <div class="grid grid-cols-2 gap-2">
-                <button id="btnNavRoads" type="button" class="btn-pine rounded-xl py-2 px-2.5 text-xs font-bold">
-                  Sticks to Roads & Paths
+                <button id="btnNavPaths" type="button" class="btn-pine rounded-xl py-2 px-2.5 text-xs font-bold">
+                  Sticks to Roads &amp; Paths
                 </button>
                 <button id="btnNavFree" type="button" class="btn-parchment rounded-xl py-2 px-2.5 text-xs font-bold">
-                  Free Roam Open Hills
+                  Free Roam Open Fells
                 </button>
               </div>
+              <label class="flex items-center justify-between gap-2 pt-1 text-xs font-bold text-[#1f2937] cursor-pointer">
+                <span>Show Loaded Path Network on Map</span>
+                <input id="chkShowPathNetwork" type="checkbox" class="w-4 h-4 rounded">
+              </label>
             </div>
 
-            <!-- Arena Radius & Catch Distance -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span>Arena Radius</span>
-                  <span id="lblArenaRadius" class="tabular text-[#1b4332]">450m</span>
-                </div>
-                <input id="rngArenaRadius" type="range" min="100" max="2000" step="50" value="450" class="w-full">
-              </div>
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span>Catch Net Distance</span>
-                  <span id="lblCatchDist" class="tabular text-[#1b4332]">22m</span>
-                </div>
-                <input id="rngCatchDist" type="range" min="12" max="45" step="1" value="22" class="w-full">
-              </div>
-            </div>
-
-            <!-- Min & Max Speed (Terrain Gradient Scaling) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span>Min Speed (Uphill +10%)</span>
-                  <span id="lblMinSpeed" class="tabular text-[#c86d2d]">1.2 m/s</span>
-                </div>
-                <input id="rngMinSpeed" type="range" min="0.4" max="7.5" step="0.1" value="1.2" class="w-full">
-              </div>
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1">
-                  <span>Max Speed (Downhill -10%)</span>
-                  <span id="lblMaxSpeed" class="tabular text-[#1f7a7a]">3.4 m/s</span>
-                </div>
-                <input id="rngMaxSpeed" type="range" min="0.4" max="7.5" step="0.1" value="3.4" class="w-full">
-              </div>
-            </div>
-
-            <!-- Evasion Difficulty -->
+            <!-- Evasion Difficulty (Fartlek Surge Intervals) -->
             <div>
-              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Evasion Cunning</span>
+              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Evasion &amp; Fartlek Surge Difficulty</span>
               <div class="grid grid-cols-4 gap-1.5">
                 <button data-diff="Easy" type="button" class="diff-btn btn-parchment rounded-xl py-2 text-xs font-bold">Easy</button>
                 <button data-diff="Medium" type="button" class="diff-btn btn-pine rounded-xl py-2 text-xs font-bold">Medium</button>
@@ -373,9 +420,9 @@
               </div>
             </div>
 
-            <!-- Map Layer Selector -->
+            <!-- Ordnance Map Layer Selector -->
             <div>
-              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Ordnance Map Layer</span>
+              <span class="block text-xs font-extrabold text-[#122e22] mb-1.5">Map Layer</span>
               <div class="grid grid-cols-3 gap-1.5">
                 <button data-layer="daylight" type="button" class="layer-btn btn-pine rounded-xl py-2 text-xs font-bold">Daylight Paths</button>
                 <button data-layer="topo" type="button" class="layer-btn btn-parchment rounded-xl py-2 text-xs font-bold">Topo Hills</button>
@@ -383,27 +430,60 @@
               </div>
             </div>
 
-            <!-- Hands-Free Audio Controls -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button id="btnToggleVoice" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-xs font-bold text-left">
-                Voice Callouts: ON
+            <!-- Hands-Free Audio Coach Controls -->
+            <div class="rounded-xl bg-[#efe6d4] p-3 space-y-2">
+              <span class="block text-xs font-extrabold text-[#122e22]">Hands-Free Runner Audio Coach</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btnVoiceStyle" type="button" class="btn-parchment rounded-xl py-2 px-2.5 text-xs font-bold text-left">
+                  Style: Compass
+                </button>
+                <button id="btnKmSplits" type="button" class="btn-pine rounded-xl py-2 px-2.5 text-xs font-bold text-left">
+                  1 km Splits: ON
+                </button>
+              </div>
+              <div>
+                <span class="block text-[11px] font-bold text-[#4b5563] mb-1">Auto Voice Direction Interval</span>
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button data-vint="0" type="button" class="vint-btn btn-parchment rounded-lg py-1.5 text-xs font-bold">Off</button>
+                  <button data-vint="30" type="button" class="vint-btn btn-pine rounded-lg py-1.5 text-xs font-bold">30s</button>
+                  <button data-vint="60" type="button" class="vint-btn btn-parchment rounded-lg py-1.5 text-xs font-bold">60s</button>
+                  <button data-vint="120" type="button" class="vint-btn btn-parchment rounded-lg py-1.5 text-xs font-bold">2m</button>
+                </div>
+              </div>
+              <button id="btnToggleWoodblock" type="button" class="w-full btn-pine rounded-xl py-2 px-3 text-xs font-bold text-left">
+                Final-250m Warm Woodblock Proximity Tick: ON
               </button>
-              <button id="btnVoiceStyle" type="button" class="btn-parchment rounded-xl py-2.5 px-3 text-xs font-bold text-left">
-                Callout Style: Compass
-              </button>
-              <button id="btnToggleWoodblock" type="button" class="btn-pine rounded-xl py-2.5 px-3 text-xs font-bold text-left sm:col-span-2">
-                Warm Woodblock Proximity Tick: ON
-              </button>
+            </div>
+
+            <!-- Locked Indoor Sim Mode + Sim Run Speed -->
+            <div class="rounded-xl bg-[#efe6d4] p-3 space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-extrabold text-[#122e22]">Indoor Sim Mode (Tap Map / D-Pad)</div>
+                  <div class="text-[11px] text-[#4b5563]">Locked OFF outdoors so screen taps never teleport you</div>
+                </div>
+                <button id="btnToggleSim" type="button" class="btn-parchment px-3 py-2 rounded-xl text-xs font-extrabold shrink-0">
+                  OFF
+                </button>
+              </div>
+              <div id="simSpeedRow" class="hidden pt-1">
+                <span class="block text-[11px] font-bold text-[#4b5563] mb-1">Sim Step Stride Speed (for testing up to 15 km)</span>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button data-simspd="jog" type="button" class="simspd-btn btn-parchment rounded-lg py-1.5 text-xs font-bold">Jog (18m)</button>
+                  <button data-simspd="tempo" type="button" class="simspd-btn btn-pine rounded-lg py-1.5 text-xs font-bold">Tempo (40m)</button>
+                  <button data-simspd="scout" type="button" class="simspd-btn btn-parchment rounded-lg py-1.5 text-xs font-bold">Scout 15x (240m)</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Ghillie's Logbook Summary Card -->
-        <div class="rounded-2xl bg-[#efe7d6] border border-[#d8cbb2] p-3.5 flex items-center justify-between">
+        <!-- Runner's Ghillie Logbook Career Summary -->
+        <div class="rounded-2xl bg-[#efe7d6] border border-[#d8cbb2] p-3 flex items-center justify-between">
           <div>
-            <div class="text-xs font-extrabold text-[#1b4332]">Ghillie's Logbook (Career)</div>
+            <div class="text-xs font-extrabold text-[#1b4332]">Runner's Ghillie Logbook (Career)</div>
             <div id="lblCareerSummary" class="text-[11px] font-semibold text-[#4b5563] mt-0.5 tabular">
-              0 Caught • 0.00 km Stalked • Best: --
+              0 Caught • 0.00 km Run • Best Pace: --
             </div>
           </div>
           <button id="btnResetCareer" type="button" class="text-[11px] font-bold text-[#6d4c7d] underline px-2 py-1">
@@ -415,38 +495,42 @@
       <!-- Sticky Bottom Start Bar -->
       <div class="p-4 bg-[#f3ecdd] border-t border-[#dfd5c0] shrink-0">
         <button id="btnStartHunt" type="button" class="btn-pine w-full min-h-[54px] rounded-2xl font-black text-base tracking-wide shadow-lg flex items-center justify-center gap-2">
-          <span id="lblStartHuntBtn">Start the Hunt</span>
+          <span id="lblStartHuntBtn">Start the Run</span>
         </button>
       </div>
     </div>
   </div>
 
-  <!-- POST-HUNT VICTORY & CHASE REPLAY MODAL / DRAWER (z-index: 2500) -->
+  <!-- POST-RUN VICTORY & MULTI-ROUTE CHASE REPLAY DRAWER (z-index: 2500) -->
   <div id="replayModal" class="fixed inset-x-0 bottom-0 z-[2500] hidden p-3 pointer-events-none">
     <div class="w-full max-w-lg mx-auto card-parchment rounded-3xl p-4 pointer-events-auto shadow-2xl border-2 border-[#1b4332]">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <span id="lblReplayBadge" class="text-[10px] font-extrabold uppercase tracking-widest text-[#6d4c7d] block">Glen Roundup Complete</span>
+          <span id="lblReplayBadge" class="text-[10px] font-extrabold uppercase tracking-widest text-[#6d4c7d] block">Highland Run Complete</span>
           <h2 id="lblReplayTitle" class="serif-heading text-xl font-bold text-[#122e22]">Victory in the Heather!</h2>
         </div>
         <div id="lblReplayCaughtPill" class="px-3 py-1 rounded-full bg-[#1b4332] text-[#fbf7ef] text-xs font-extrabold tabular">
-          3 Caught
+          4 Caught
         </div>
       </div>
 
-      <!-- Session Stats Grid -->
-      <div class="grid grid-cols-3 gap-2 my-3">
-        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
-          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Distance</div>
-          <div id="statSessionDist" class="text-sm font-black tabular text-[#122e22] mt-0.5">0.00 km</div>
+      <!-- Runner Session Telemetry Grid -->
+      <div class="grid grid-cols-4 gap-1.5 my-3">
+        <div class="rounded-xl bg-[#f3ecdd] p-2 text-center">
+          <div class="text-[9px] font-bold uppercase text-[#4b5563]">Distance</div>
+          <div id="statSessionDist" class="text-xs sm:text-sm font-black tabular text-[#122e22] mt-0.5">0.00 km</div>
         </div>
-        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
-          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Climb Gain</div>
-          <div id="statSessionGain" class="text-sm font-black tabular text-[#c86d2d] mt-0.5">+0 m</div>
+        <div class="rounded-xl bg-[#f3ecdd] p-2 text-center">
+          <div class="text-[9px] font-bold uppercase text-[#4b5563]">Time</div>
+          <div id="statSessionTime" class="text-xs sm:text-sm font-black tabular text-[#1b4332] mt-0.5">00:00</div>
         </div>
-        <div class="rounded-xl bg-[#f3ecdd] p-2.5 text-center">
-          <div class="text-[10px] font-bold uppercase text-[#4b5563]">Hunt Time</div>
-          <div id="statSessionTime" class="text-sm font-black tabular text-[#1b4332] mt-0.5">0:00</div>
+        <div class="rounded-xl bg-[#f3ecdd] p-2 text-center">
+          <div class="text-[9px] font-bold uppercase text-[#4b5563]">Avg Pace</div>
+          <div id="statSessionPace" class="text-xs sm:text-sm font-black tabular text-[#6d4c7d] mt-0.5">--:--</div>
+        </div>
+        <div class="rounded-xl bg-[#f3ecdd] p-2 text-center">
+          <div class="text-[9px] font-bold uppercase text-[#4b5563]">Elev Gain</div>
+          <div id="statSessionGain" class="text-xs sm:text-sm font-black tabular text-[#c86d2d] mt-0.5">+0 m</div>
         </div>
       </div>
 
@@ -467,22 +551,22 @@
       <!-- Action Buttons -->
       <div class="grid grid-cols-2 gap-2">
         <button id="btnNewHuntFromReplay" type="button" class="btn-pine min-h-[48px] rounded-2xl text-xs sm:text-sm font-extrabold">
-          New Hunt Setup
+          New Run Setup
         </button>
         <button id="btnQuickRestart" type="button" class="btn-parchment min-h-[48px] rounded-2xl text-xs sm:text-sm font-extrabold">
-          Hunt Again Here
+          Run Again Here
         </button>
       </div>
     </div>
   </div>
 
-  <!-- GHILLIE'S LOGBOOK MODAL -->
+  <!-- RUNNER'S GHILLIE LOGBOOK MODAL -->
   <div id="logbookModal" class="modal-backdrop hidden p-4">
     <div class="w-full max-w-md card-parchment rounded-3xl p-5 space-y-4">
       <div class="flex items-center justify-between">
         <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#b08938]">Persistent Career Records</span>
-          <h3 class="serif-heading text-xl font-bold text-[#122e22]">Ghillie's Logbook</h3>
+          <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#b08938]">Persistent Runner Career</span>
+          <h3 class="serif-heading text-xl font-bold text-[#122e22]">Runner's Ghillie Logbook</h3>
         </div>
         <button id="btnCloseLogbook" type="button" class="btn-parchment px-3 py-1.5 rounded-xl text-xs font-extrabold">Close</button>
       </div>
@@ -492,16 +576,24 @@
           <div id="logTotalCaught" class="text-2xl font-black tabular text-[#1b4332] mt-0.5">0</div>
         </div>
         <div class="rounded-2xl bg-[#f3ecdd] p-3">
-          <div class="text-[11px] font-bold text-[#4b5563]">Completed Hunts</div>
+          <div class="text-[11px] font-bold text-[#4b5563]">Completed Runs</div>
           <div id="logTotalHunts" class="text-2xl font-black tabular text-[#1b4332] mt-0.5">0</div>
         </div>
         <div class="rounded-2xl bg-[#f3ecdd] p-3">
-          <div class="text-[11px] font-bold text-[#4b5563]">Distance Stalked</div>
+          <div class="text-[11px] font-bold text-[#4b5563]">Total Distance Run</div>
           <div id="logTotalDist" class="text-xl font-black tabular text-[#122e22] mt-0.5">0.00 km</div>
         </div>
         <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Total Climb Gain</div>
+          <div id="logTotalClimb" class="text-xl font-black tabular text-[#c86d2d] mt-0.5">+0 m</div>
+        </div>
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
+          <div class="text-[11px] font-bold text-[#4b5563]">Best Session Pace</div>
+          <div id="logBestPace" class="text-xl font-black tabular text-[#6d4c7d] mt-0.5">--:-- /km</div>
+        </div>
+        <div class="rounded-2xl bg-[#f3ecdd] p-3">
           <div class="text-[11px] font-bold text-[#4b5563]">Fastest Capture</div>
-          <div id="logFastestCatch" class="text-xl font-black tabular text-[#6d4c7d] mt-0.5">--</div>
+          <div id="logFastestCatch" class="text-xl font-black tabular text-[#1b4332] mt-0.5">--</div>
         </div>
       </div>
     </div>
@@ -509,10 +601,12 @@
 
   <script>
     /* =========================================================================
-       1. CONSTANTS, CLAN ROSTER & REUSABLE INLINE SVG HELPERS
+       1. CONSTANTS, RUNNER PRESETS, CLAN ROSTER & ZERO-FLASH INLINE SVGS
        ========================================================================= */
     const DEFAULT_COORDS = { lat: 55.9441, lng: -3.1618 }; // Holyrood Park / Arthur's Seat, Edinburgh
-    const STORAGE_KEY = 'capture_the_haggis_logbook_v2';
+    const STORAGE_KEY = 'capture_the_haggis_runner_v4';
+    const SECTOR_BUBBLE_M = 1500;
+    const MAX_GRAPH_NODES = 40000;
 
     const HAGGIS_CLAN = [
       { name: 'Hamish',  collar: '#c1121f', stripe: '#ffd166' },
@@ -528,36 +622,38 @@
     ];
 
     const PRESETS = {
-      stroll: { arenaRadius: 200, catchDist: 28, packSize: 2, minSpeed: 0.8, maxSpeed: 2.1, difficulty: 'Easy',   navMode: 'roads' },
-      park:   { arenaRadius: 450, catchDist: 22, packSize: 3, minSpeed: 1.2, maxSpeed: 3.4, difficulty: 'Medium', navMode: 'roads' },
-      fell:   { arenaRadius: 900, catchDist: 18, packSize: 5, minSpeed: 1.8, maxSpeed: 5.2, difficulty: 'Hard',   navMode: 'free'  }
+      recovery:   { arenaRadius: 800,   catchDist: 28, packSize: 2,  minSpeed: 1.5, maxSpeed: 3.0, difficulty: 'Easy',    respawn: false, navMode: 'paths' },
+      tempo5k:    { arenaRadius: 2500,  catchDist: 25, packSize: 4,  minSpeed: 2.2, maxSpeed: 4.3, difficulty: 'Medium',  respawn: false, navMode: 'paths' },
+      fartlek10k: { arenaRadius: 6000,  catchDist: 25, packSize: 6,  minSpeed: 2.6, maxSpeed: 5.4, difficulty: 'Hard',    respawn: true,  navMode: 'paths' },
+      ultra15k:   { arenaRadius: 15000, catchDist: 30, packSize: 10, minSpeed: 2.4, maxSpeed: 6.2, difficulty: 'Extreme', respawn: true,  navMode: 'paths' }
     };
 
-    // Zero-flash SVG builders: Three-legged Wild Haggis, Player Compass Marker, Slope Hoofprints & Heather Last-Spotted Pin
+    const SIM_STRIDES = {
+      jog:   { stepM: 18,  label: 'Sim Jog' },
+      tempo: { stepM: 40,  label: 'Sim Tempo' },
+      scout: { stepM: 240, label: 'Sim Scout 15x' }
+    };
+
     const SVG = {
       haggis(clan, isPinned, flipX, tiltDeg) {
         const scaleX = flipX ? -1 : 1;
+        // Solid non-flashing brass ground ring when pinned
         const pinRing = isPinned
           ? `<ellipse cx="32" cy="52" rx="24" ry="7" fill="none" stroke="#b08938" stroke-width="3.2"/>`
-          : `<ellipse cx="32" cy="52" rx="18" ry="5" fill="rgba(18,46,34,0.16)"/>`;
+          : `<ellipse cx="32" cy="52" rx="18" ry="5" fill="rgba(18,46,34,0.18)"/>`;
         return `
           <div style="width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;">
             <svg viewBox="0 0 64 60" width="56" height="52" style="overflow:visible;">
               ${pinRing}
               <g transform="translate(32,32) rotate(${tiltDeg.toFixed(1)}) scale(${scaleX},1) translate(-32,-32)">
-                <!-- Three asymmetrical Highland legs (2 longer uphill/downhill legs + 1 short middle peg leg) -->
                 <line x1="21" y1="40" x2="18" y2="51" stroke="#3b2618" stroke-width="3.4" stroke-linecap="round"/>
                 <line x1="31" y1="41" x2="31" y2="48" stroke="#3b2618" stroke-width="3.2" stroke-linecap="round"/>
                 <line x1="42" y1="39" x2="45" y2="51" stroke="#3b2618" stroke-width="3.4" stroke-linecap="round"/>
-                <!-- Shaggy heather-brown body -->
                 <path d="M13 35 C12 21, 24 14, 36 15 C47 16, 53 24, 52 35 C51 42, 42 44, 31 44 C20 44, 14 41, 13 35 Z"
                       fill="#6b442a" stroke="#2d1b0e" stroke-width="2"/>
-                <!-- Shaggy fur tufts -->
                 <path d="M19 22 L16 17 M26 18 L25 13 M34 17 L35 12 M42 19 L45 15" stroke="#4a2e1b" stroke-width="2" stroke-linecap="round"/>
-                <!-- Distinct Colored Tartan Collar -->
                 <path d="M40 18 C43 24, 43 34, 40 42" stroke="${clan.collar}" stroke-width="5.5" stroke-linecap="round" fill="none"/>
                 <path d="M40 18 C43 24, 43 34, 40 42" stroke="${clan.stripe}" stroke-width="1.8" stroke-dasharray="3 3" stroke-linecap="round" fill="none"/>
-                <!-- Snout & Bright Eye -->
                 <circle cx="46" cy="27" r="2.3" fill="#111827"/>
                 <circle cx="46.7" cy="26.3" r="0.8" fill="#ffffff"/>
                 <ellipse cx="53" cy="31" rx="2.6" ry="2" fill="#2d1b0e"/>
@@ -591,62 +687,86 @@
           <div style="display:flex;flex-direction:column;align-items:center;">
             <div style="width:14px;height:14px;border-radius:999px;background:#6d4c7d;border:2px solid #fbf7ef;box-shadow:0 2px 5px rgba(0,0,0,0.25);"></div>
             <span style="margin-top:2px;padding:1px 5px;border-radius:6px;background:#6d4c7d;color:#fbf7ef;font-size:9px;font-weight:800;white-space:nowrap;">
-              ${name} • ${secsAgo}s ago
+              Last Spotted ${name} • ${secsAgo}s ago
             </span>
           </div>`;
       }
     };
 
     /* =========================================================================
-       2. APPLICATION STATE & PERSISTENT LOGBOOK
+       2. APPLICATION STATE & RUNNER CAREER LOGBOOK
        ========================================================================= */
     const state = {
       phase: 'setup', // 'setup' | 'hunting' | 'replay'
+      paused: false,
+      viewMode: 'runner', // 'runner' | 'target' | 'arena'
       arenaAnchoredToRealGPS: false,
       arenaCenter: { lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng },
       player: {
         lat: DEFAULT_COORDS.lat,
         lng: DEFAULT_COORDS.lng,
-        accuracy: 24,
+        accuracy: 18,
         heading: 0,
         hasRealFix: false,
-        elevation: null
+        lastFixMs: 0,
+        elevation: null,
+        rollingSpeedMps: 0
       },
       config: {
-        packSize: 3,
+        arenaRadius: 2500,
+        catchDist: 25,
+        packSize: 4,
         respawn: false,
         simMode: false,
-        navMode: 'roads', // 'roads' | 'free'
-        arenaRadius: 450,
-        catchDist: 22,
-        minSpeed: 1.2,
-        maxSpeed: 3.4,
+        simSpeedKey: 'tempo',
+        navMode: 'paths', // 'paths' | 'free'
+        showPathNetwork: false,
+        minSpeed: 2.2,
+        maxSpeed: 4.3,
         difficulty: 'Medium', // 'Easy' | 'Medium' | 'Hard' | 'Extreme'
         mapStyle: 'daylight', // 'daylight' | 'topo' | 'dusk'
-        voiceOn: true,
+        voiceIntervalSec: 30, // 0 | 30 | 60 | 120
         voiceStyle: 'Compass', // 'Compass' | 'Clock-Face'
+        kmSplitsOn: true,
         woodblockOn: true
       },
-      elevationGrid: null, // { minLat, maxLat, minLng, maxLng, rows: 8, cols: 8, values: Float64Array }
-      roadGraph: null,     // { nodes: Map<id,{id,lat,lng,adj:number[]}>, list: Array, ready: boolean }
-      roadGraphLoading: false,
+      macroElevationGrid: null,
+      localElevationGrid: null,
+      localElevCenter: null,
+      pathGraph: {
+        loading: false,
+        ready: false,
+        failed: false,
+        wayCount: 0,
+        loadedWayIds: new Set(),
+        loadedSectors: [], // [{ lat, lng, radius, createdMs }]
+        nodes: new Map(),
+        segments: [],
+        polylines: [],
+        fetchToken: 0,
+        abortControllers: [],
+        lastSectorCheckMs: 0
+      },
       hagi: [],
       caughtRoutes: [],
       playerTrack: [],
+      recentSamples: [], // [{ tMs, distM }] for rolling live pace
       pinnedHaggisId: null,
       nextClanIdx: 0,
       caughtCount: 0,
-      sessionStartMs: 0,
+      elapsedRunMs: 0,
       sessionDistM: 0,
       sessionClimbM: 0,
-      lastVoiceCalloutMs: 0,
+      lastKmSplitAnnounced: 0,
+      lastKmSplitTimeMs: 0,
+      lastVoiceCalloutRunMs: 0,
       nextWoodblockMs: 0,
       wakeLock: null,
       gpsWatchId: null,
       gpsFallbackTimer: null,
       replay: {
         playing: false,
-        progress: 0, // 0..1
+        progress: 0,
         lastTickMs: 0,
         playerMarker: null,
         haggisMarkers: []
@@ -655,45 +775,14 @@
         totalCaught: 0,
         totalHunts: 0,
         totalDistM: 0,
+        totalClimbM: 0,
+        bestPaceSecPerKm: null,
         fastestCatchSec: null
       }
     };
 
-    function loadCareer() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          state.career.totalCaught = Number(parsed.totalCaught) || 0;
-          state.career.totalHunts = Number(parsed.totalHunts) || 0;
-          state.career.totalDistM = Number(parsed.totalDistM) || 0;
-          state.career.fastestCatchSec = parsed.fastestCatchSec ? Number(parsed.fastestCatchSec) : null;
-        }
-      } catch (_) {}
-      renderCareerStats();
-    }
-
-    function saveCareer() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.career));
-      } catch (_) {}
-      renderCareerStats();
-    }
-
-    function renderCareerStats() {
-      const km = (state.career.totalDistM / 1000).toFixed(2);
-      const best = state.career.fastestCatchSec !== null ? `${Math.round(state.career.fastestCatchSec)}s` : '--';
-      const elSummary = document.getElementById('lblCareerSummary');
-      if (elSummary) elSummary.textContent = `${state.career.totalCaught} Caught • ${km} km Stalked • Best: ${best}`;
-      const setTxt = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
-      setTxt('logTotalCaught', String(state.career.totalCaught));
-      setTxt('logTotalHunts', String(state.career.totalHunts));
-      setTxt('logTotalDist', `${km} km`);
-      setTxt('logFastestCatch', best);
-    }
-
     /* =========================================================================
-       3. GEODESIC MATH & TERRAIN HELPERS
+       3. GEODESIC MATH, RUNNER PACE & DISTANCE FORMATTERS
        ========================================================================= */
     const DEG2RAD = Math.PI / 180;
     const RAD2DEG = 180 / Math.PI;
@@ -722,6 +811,80 @@
       return { lat: lat + dLat * RAD2DEG, lng: lng + dLng * RAD2DEG };
     }
 
+    function projectPointOntoSegment(pLat, pLng, aLat, aLng, bLat, bLng) {
+      const cosLat = Math.cos(pLat * DEG2RAD);
+      const ax = (aLng - pLng) * DEG2RAD * EARTH_R * cosLat;
+      const ay = (aLat - pLat) * DEG2RAD * EARTH_R;
+      const bx = (bLng - pLng) * DEG2RAD * EARTH_R * cosLat;
+      const by = (bLat - pLat) * DEG2RAD * EARTH_R;
+
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      let t = 0;
+      if (lenSq > 1e-6) t = Math.max(0, Math.min(1, (-ax * dx - ay * dy) / lenSq));
+      const cx = ax + t * dx, cy = ay + t * dy;
+      return {
+        t,
+        lat: aLat + (bLat - aLat) * t,
+        lng: aLng + (bLng - aLng) * t,
+        perpDistM: Math.hypot(cx, cy)
+      };
+    }
+
+    function formatRunnerTargetDist(distM) {
+      if (distM < 1000) return `${Math.round(distM)}m`;
+      const km = distM / 1000;
+      if (km < 10) return `${km.toFixed(2)} km`;
+      return `${km.toFixed(1)} km`;
+    }
+
+    function formatSpokenDist(distM) {
+      if (distM < 1000) return `${Math.round(distM / 5) * 5 || Math.round(distM)} meters`;
+      return `${(distM / 1000).toFixed(1)} kilometers`;
+    }
+
+    function formatArenaLabel(radiusM) {
+      if (radiusM < 1000) return `${Math.round(radiusM)}m`;
+      const km = radiusM / 1000;
+      return `${km % 1 === 0 ? km.toFixed(1) : km.toFixed(2).replace(/0$/, '')} km`;
+    }
+
+    function mpsToPaceString(mps) {
+      if (!mps || mps <= 0.15) return '--:-- /km';
+      const secPerKm = Math.round(1000 / mps);
+      if (secPerKm > 3599) return '>59:59 /km';
+      const mm = Math.floor(secPerKm / 60);
+      const ss = String(secPerKm % 60).padStart(2, '0');
+      return `${mm}:${ss} /km`;
+    }
+
+    function secPerKmToPaceString(secPerKm, withUnit = true) {
+      if (!secPerKm || !Number.isFinite(secPerKm) || secPerKm <= 40 || secPerKm > 3600) {
+        return withUnit ? '--:-- /km' : '--:--';
+      }
+      const rounded = Math.round(secPerKm);
+      const mm = Math.floor(rounded / 60);
+      const ss = String(rounded % 60).padStart(2, '0');
+      return withUnit ? `${mm}:${ss} /km` : `${mm}:${ss}`;
+    }
+
+    function formatElapsedMMSS(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${secs}`;
+      return `${String(mins).padStart(2, '0')}:${secs}`;
+    }
+
+    function adaptiveRadiusStep(currentM, dir) {
+      const probe = dir < 0 ? currentM - 1 : currentM;
+      if (probe < 1000) return 100;
+      if (probe < 3000) return 250;
+      if (probe < 5000) return 500;
+      return 1000;
+    }
+
     function compassWord(deg) {
       const dirs = ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'];
       return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
@@ -748,48 +911,84 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(showToast._timer);
-      showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 3400);
+    }
+
+    function loadCareer() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.career.totalCaught = Number(parsed.totalCaught) || 0;
+          state.career.totalHunts = Number(parsed.totalHunts) || 0;
+          state.career.totalDistM = Number(parsed.totalDistM) || 0;
+          state.career.totalClimbM = Number(parsed.totalClimbM) || 0;
+          state.career.bestPaceSecPerKm = parsed.bestPaceSecPerKm ? Number(parsed.bestPaceSecPerKm) : null;
+          state.career.fastestCatchSec = parsed.fastestCatchSec ? Number(parsed.fastestCatchSec) : null;
+        }
+      } catch (_) {}
+      renderCareerStats();
+    }
+
+    function saveCareer() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.career)); } catch (_) {}
+      renderCareerStats();
+    }
+
+    function renderCareerStats() {
+      const km = (state.career.totalDistM / 1000).toFixed(2);
+      const bestPace = state.career.bestPaceSecPerKm ? secPerKmToPaceString(state.career.bestPaceSecPerKm, true) : '--';
+      const fastCatch = state.career.fastestCatchSec !== null ? `${Math.round(state.career.fastestCatchSec)}s` : '--';
+
+      const elSummary = document.getElementById('lblCareerSummary');
+      if (elSummary) {
+        elSummary.textContent = `${state.career.totalCaught} Caught • ${km} km Run • Best Pace: ${bestPace}`;
+      }
+      const setTxt = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+      setTxt('logTotalCaught', String(state.career.totalCaught));
+      setTxt('logTotalHunts', String(state.career.totalHunts));
+      setTxt('logTotalDist', `${km} km`);
+      setTxt('logTotalClimb', `+${Math.round(state.career.totalClimbM)} m`);
+      setTxt('logBestPace', bestPace);
+      setTxt('logFastestCatch', fastCatch);
     }
 
     /* =========================================================================
-       4. HOSTED MAP LOADING, CDN FAILOVER & TILE WATCHDOGS
+       4. HOSTED LEAFLET MAP, CDN FAILOVER & 3 KEYLESS TILE STYLES (ZERO CARTO)
        ========================================================================= */
     let map = null;
     let activeTileLayer = null;
-    let topoWatchdogTimer = null;
+    let tileWatchdogTimer = null;
     let arenaCircle = null;
     let playerMarker = null;
     let accuracyCircle = null;
+    let pathNetworkLayerGroup = null;
     let hoofLayerGroup = null;
     let replayLayerGroup = null;
 
-    // Never pass crossOrigin on tile options so hosted pages never hit CORS rejections
-    const TILE_LAYERS = {
-      daylight: {
-        label: 'Daylight Paths',
-        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        opts: { subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap • © CARTO' }
+    const TILE_SOURCES = {
+      esriStreet: {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        opts: { maxNativeZoom: 19, maxZoom: 20, attribution: 'Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap' }
       },
-      osmFallback: {
-        label: 'Daylight Paths',
+      osmStreet: {
         url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-        opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '© OpenStreetMap contributors' }
+        opts: { maxNativeZoom: 19, maxZoom: 20, attribution: '© OpenStreetMap contributors' }
       },
-      topo: {
-        label: 'Topo Hills',
+      openTopo: {
         url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-        opts: { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: '© OpenStreetMap, SRTM • © OpenTopoMap' }
+        opts: { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 20, attribution: '© OpenStreetMap, SRTM • © OpenTopoMap' }
       },
       esriTopo: {
-        label: 'Topo Hills',
         url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-        opts: { maxNativeZoom: 18, maxZoom: 19, attribution: 'Tiles © Esri' }
-      },
-      dusk: {
-        label: 'Dusk',
-        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-        opts: { subdomains: 'abcd', maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap • © CARTO' }
+        opts: { maxNativeZoom: 19, maxZoom: 20, attribution: 'Tiles © Esri — World Topo Map' }
       }
+    };
+
+    const MAP_STYLE_LABELS = {
+      daylight: 'Daylight Paths',
+      topo: 'Topo Hills',
+      dusk: 'Dusk'
     };
 
     function ensureLeafletLoaded() {
@@ -839,6 +1038,61 @@
       setTimeout(invalidateMapNow, 900);
     }
 
+    function attachPrimaryTileWithFallback(primaryCfg, fallbackCfg, expectedStyleKey) {
+      if (!map) return;
+      if (tileWatchdogTimer) { clearTimeout(tileWatchdogTimer); tileWatchdogTimer = null; }
+      if (activeTileLayer) { map.removeLayer(activeTileLayer); activeTileLayer = null; }
+
+      let errCount = 0;
+      let loadedAny = false;
+      let swapped = false;
+      const primaryLayer = L.tileLayer(primaryCfg.url, { ...primaryCfg.opts });
+
+      const swapToFallback = () => {
+        if (swapped || !map || state.config.mapStyle !== expectedStyleKey) return;
+        swapped = true;
+        if (tileWatchdogTimer) { clearTimeout(tileWatchdogTimer); tileWatchdogTimer = null; }
+        if (activeTileLayer === primaryLayer) map.removeLayer(primaryLayer);
+        activeTileLayer = L.tileLayer(fallbackCfg.url, { ...fallbackCfg.opts }).addTo(map);
+      };
+
+      primaryLayer.on('tileload', () => {
+        loadedAny = true;
+        if (tileWatchdogTimer) { clearTimeout(tileWatchdogTimer); tileWatchdogTimer = null; }
+      });
+      primaryLayer.on('tileerror', () => {
+        errCount++;
+        if (errCount >= 2 && !loadedAny) swapToFallback();
+      });
+
+      tileWatchdogTimer = setTimeout(() => {
+        if (!loadedAny) swapToFallback();
+      }, 2500);
+
+      activeTileLayer = primaryLayer.addTo(map);
+    }
+
+    function setMapStyle(styleKey) {
+      state.config.mapStyle = styleKey;
+      syncConfigUI();
+      const mapEl = document.getElementById('map');
+      if (mapEl) mapEl.classList.toggle('map-dusk', styleKey === 'dusk');
+      if (!map) return;
+
+      if (styleKey === 'topo') {
+        attachPrimaryTileWithFallback(TILE_SOURCES.openTopo, TILE_SOURCES.esriTopo, 'topo');
+      } else if (styleKey === 'dusk') {
+        attachPrimaryTileWithFallback(TILE_SOURCES.esriStreet, TILE_SOURCES.osmStreet, 'dusk');
+      } else {
+        attachPrimaryTileWithFallback(TILE_SOURCES.esriStreet, TILE_SOURCES.osmStreet, 'daylight');
+      }
+
+      const lbl = document.getElementById('lblQuickLayer');
+      if (lbl) lbl.textContent = MAP_STYLE_LABELS[styleKey] || 'Daylight Paths';
+      renderPathNetworkOverlay();
+      invalidateMapNow();
+    }
+
     function initMap() {
       if (map || typeof window.L === 'undefined') return;
       const mapEl = document.getElementById('map');
@@ -847,7 +1101,7 @@
       map = L.map('map', {
         zoomControl: false,
         attributionControl: true
-      }).setView([state.player.lat, state.player.lng], 16);
+      }).setView([state.player.lat, state.player.lng], 15);
 
       setMapStyle(state.config.mapStyle);
 
@@ -857,9 +1111,11 @@
         weight: 2.5,
         dashArray: '8 6',
         fillColor: '#1b4332',
-        fillOpacity: 0.05,
+        fillOpacity: 0.04,
         interactive: false
       }).addTo(map);
+
+      pathNetworkLayerGroup = L.layerGroup().addTo(map);
 
       accuracyCircle = L.circle([state.player.lat, state.player.lng], {
         radius: state.player.accuracy,
@@ -884,10 +1140,10 @@
         interactive: false
       }).addTo(map);
 
-      // Strictly gate tap-to-move behind Indoor Sim Mode
+      // Indoor Sim Mode click-to-move strictly locked behind simMode
       map.on('click', (ev) => {
         if (!state.config.simMode || state.phase !== 'hunting') return;
-        updatePlayerPosition(ev.latlng.lat, ev.latlng.lng, 8, false);
+        updatePlayerPosition(ev.latlng.lat, ev.latlng.lng, 6, false);
       });
 
       if ('ResizeObserver' in window) {
@@ -897,151 +1153,125 @@
       window.addEventListener('resize', invalidateMapNow);
       window.addEventListener('orientationchange', scheduleMapInvalidations);
       scheduleMapInvalidations();
+
+      // Warm initial local path sector around start position
+      if (state.config.navMode === 'paths') {
+        ensureSectorsForEntities([{ lat: state.player.lat, lng: state.player.lng }]);
+      }
     }
 
-    function swapTopoToEsri() {
-      if (!map || state.config.mapStyle !== 'topo') return;
-      if (topoWatchdogTimer) { clearTimeout(topoWatchdogTimer); topoWatchdogTimer = null; }
-      if (activeTileLayer) map.removeLayer(activeTileLayer);
-
-      const esri = TILE_LAYERS.esriTopo;
-      let errCount = 0;
-      let loadedAny = false;
-      const layer = L.tileLayer(esri.url, { ...esri.opts });
-      layer.on('tileload', () => { loadedAny = true; });
-      layer.on('tileerror', () => {
-        errCount++;
-        if (errCount >= 2 && !loadedAny && state.config.mapStyle === 'topo') {
-          showToast('Topo tiles unavailable — switched to Daylight Paths');
-          setMapStyle('daylight');
-        }
-      });
-      activeTileLayer = layer.addTo(map);
-    }
-
-    function setMapStyle(styleKey) {
-      state.config.mapStyle = styleKey;
-      syncConfigUI();
+    function applyCameraViewMode() {
       if (!map) return;
-
-      if (topoWatchdogTimer) {
-        clearTimeout(topoWatchdogTimer);
-        topoWatchdogTimer = null;
+      const lbl = document.getElementById('lblViewSub');
+      if (state.viewMode === 'runner') {
+        if (lbl) lbl.textContent = 'Runner';
+        map.setView([state.player.lat, state.player.lng], 16);
+      } else if (state.viewMode === 'target') {
+        if (lbl) lbl.textContent = 'Target';
+        const target = getTrackedHaggis();
+        if (target) {
+          const b = L.latLngBounds([[state.player.lat, state.player.lng], [target.lat, target.lng]]);
+          map.fitBounds(b, { padding: [55, 55], maxZoom: 17 });
+        } else {
+          map.setView([state.player.lat, state.player.lng], 15);
+        }
+      } else {
+        if (lbl) lbl.textContent = 'Arena';
+        if (arenaCircle) {
+          map.fitBounds(arenaCircle.getBounds(), { padding: [26, 26], maxZoom: 16 });
+        }
       }
-      if (activeTileLayer) {
-        map.removeLayer(activeTileLayer);
-        activeTileLayer = null;
-      }
-
-      const cfg = TILE_LAYERS[styleKey] || TILE_LAYERS.daylight;
-      const next = L.tileLayer(cfg.url, { ...cfg.opts });
-
-      if (styleKey === 'daylight') {
-        let daylightErrs = 0;
-        let daylightLoaded = false;
-        next.on('tileload', () => { daylightLoaded = true; });
-        next.on('tileerror', () => {
-          daylightErrs++;
-          if (daylightErrs >= 2 && !daylightLoaded && activeTileLayer === next) {
-            map.removeLayer(next);
-            const osm = TILE_LAYERS.osmFallback;
-            activeTileLayer = L.tileLayer(osm.url, { ...osm.opts }).addTo(map);
-          }
-        });
-      } else if (styleKey === 'topo') {
-        let topoErrs = 0;
-        let topoLoaded = false;
-        next.on('tileload', () => {
-          topoLoaded = true;
-          if (topoWatchdogTimer) { clearTimeout(topoWatchdogTimer); topoWatchdogTimer = null; }
-        });
-        next.on('tileerror', () => {
-          topoErrs++;
-          if (topoErrs >= 2 && activeTileLayer === next) swapTopoToEsri();
-        });
-        topoWatchdogTimer = setTimeout(() => {
-          if (!topoLoaded && activeTileLayer === next && state.config.mapStyle === 'topo') {
-            swapTopoToEsri();
-          }
-        }, 2500);
-      }
-
-      activeTileLayer = next.addTo(map);
-      const lbl = document.getElementById('lblQuickLayer');
-      if (lbl) lbl.textContent = cfg.label;
       invalidateMapNow();
     }
 
     /* =========================================================================
-       5. OPEN-METEO 8x8 ELEVATION GRID & OVERPASS WALKABLE PATH GRAPH
+       5. DUAL-SCALE OPEN-METEO TERRAIN ELEVATION GRIDS (MACRO + LOCAL HIGH-RES)
        ========================================================================= */
-    let elevAbortCtrl = null;
-    let overpassAbortCtrl = null;
+    let macroElevAbort = null;
+    let localElevAbort = null;
 
-    async function fetchArenaElevationGrid(centerLat, centerLng, radiusM) {
-      if (elevAbortCtrl) elevAbortCtrl.abort();
-      elevAbortCtrl = new AbortController();
-      const timeoutId = setTimeout(() => elevAbortCtrl.abort(), 4000);
-
-      try {
-        const padM = Math.max(radiusM * 1.15, 160);
-        const sw = offsetLatLng(centerLat, centerLng, padM * Math.SQRT2, 225);
-        const ne = offsetLatLng(centerLat, centerLng, padM * Math.SQRT2, 45);
-        const rows = 8, cols = 8;
-        const lats = [], lngs = [];
-        for (let r = 0; r < rows; r++) {
-          const lat = sw.lat + (ne.lat - sw.lat) * (r / (rows - 1));
-          for (let c = 0; c < cols; c++) {
-            const lng = sw.lng + (ne.lng - sw.lng) * (c / (cols - 1));
-            lats.push(lat.toFixed(5));
-            lngs.push(lng.toFixed(5));
-          }
+    async function fetchElevationGridBox(centerLat, centerLng, halfSpanM, signal) {
+      const sw = offsetLatLng(centerLat, centerLng, halfSpanM * Math.SQRT2, 225);
+      const ne = offsetLatLng(centerLat, centerLng, halfSpanM * Math.SQRT2, 45);
+      const rows = 8, cols = 8;
+      const lats = [], lngs = [];
+      for (let r = 0; r < rows; r++) {
+        const lat = sw.lat + (ne.lat - sw.lat) * (r / (rows - 1));
+        for (let c = 0; c < cols; c++) {
+          const lng = sw.lng + (ne.lng - sw.lng) * (c / (cols - 1));
+          lats.push(lat.toFixed(5));
+          lngs.push(lng.toFixed(5));
         }
-        const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lngs.join(',')}`;
-        const res = await fetch(url, { signal: elevAbortCtrl.signal });
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error('Elev HTTP');
-        const data = await res.json();
-        if (!Array.isArray(data.elevation) || data.elevation.length !== 64) throw new Error('Elev shape');
+      }
+      const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lngs.join(',')}`;
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw new Error('Elev HTTP');
+      const data = await res.json();
+      if (!Array.isArray(data.elevation) || data.elevation.length !== 64) throw new Error('Elev shape');
+      return {
+        minLat: sw.lat, maxLat: ne.lat,
+        minLng: sw.lng, maxLng: ne.lng,
+        rows, cols,
+        values: Float64Array.from(data.elevation.map(v => Number(v) || 0))
+      };
+    }
 
-        state.elevationGrid = {
-          minLat: sw.lat, maxLat: ne.lat,
-          minLng: sw.lng, maxLng: ne.lng,
-          rows, cols,
-          values: Float64Array.from(data.elevation.map(v => Number(v) || 0))
-        };
-        state.player.elevation = sampleElevation(state.player.lat, state.player.lng);
+    async function fetchMacroElevationGrid(centerLat, centerLng, radiusM) {
+      if (macroElevAbort) macroElevAbort.abort();
+      macroElevAbort = new AbortController();
+      const tid = setTimeout(() => macroElevAbort.abort(), 5000);
+      try {
+        const span = Math.max(radiusM * 1.08, 220);
+        state.macroElevationGrid = await fetchElevationGridBox(centerLat, centerLng, span, macroElevAbort.signal);
+        clearTimeout(tid);
       } catch (_) {
-        clearTimeout(timeoutId);
-        state.elevationGrid = null;
+        clearTimeout(tid);
       }
     }
 
-    function sampleElevation(lat, lng) {
-      const g = state.elevationGrid;
+    async function fetchLocalRunnerElevationGrid(runnerLat, runnerLng) {
+      if (localElevAbort) localElevAbort.abort();
+      localElevAbort = new AbortController();
+      state.localElevCenter = { lat: runnerLat, lng: runnerLng };
+      const tid = setTimeout(() => localElevAbort.abort(), 5000);
+      try {
+        state.localElevationGrid = await fetchElevationGridBox(runnerLat, runnerLng, 1400, localElevAbort.signal);
+        clearTimeout(tid);
+        if (state.player.elevation === null) {
+          state.player.elevation = sampleElevation(state.player.lat, state.player.lng);
+        }
+      } catch (_) {
+        clearTimeout(tid);
+      }
+    }
+
+    function sampleFromSingleGrid(g, lat, lng) {
       if (!g) return null;
-      const u = Math.min(1, Math.max(0, (lat - g.minLat) / (g.maxLat - g.minLat || 1e-6)));
-      const v = Math.min(1, Math.max(0, (lng - g.minLng) / (g.maxLng - g.minLng || 1e-6)));
+      if (lat < g.minLat || lat > g.maxLat || lng < g.minLng || lng > g.maxLng) return null;
+      const u = (lat - g.minLat) / (g.maxLat - g.minLat || 1e-6);
+      const v = (lng - g.minLng) / (g.maxLng - g.minLng || 1e-6);
       const rFloat = u * (g.rows - 1);
       const cFloat = v * (g.cols - 1);
       const r0 = Math.min(g.rows - 2, Math.max(0, Math.floor(rFloat)));
       const c0 = Math.min(g.cols - 2, Math.max(0, Math.floor(cFloat)));
-      const dr = rFloat - r0;
-      const dc = cFloat - c0;
+      const dr = rFloat - r0, dc = cFloat - c0;
 
       const z00 = g.values[r0 * g.cols + c0];
       const z01 = g.values[r0 * g.cols + (c0 + 1)];
       const z10 = g.values[(r0 + 1) * g.cols + c0];
       const z11 = g.values[(r0 + 1) * g.cols + (c0 + 1)];
+      return (z00 * (1 - dc) + z01 * dc) * (1 - dr) + (z10 * (1 - dc) + z11 * dc) * dr;
+    }
 
-      const z0 = z00 * (1 - dc) + z01 * dc;
-      const z1 = z10 * (1 - dc) + z11 * dc;
-      return z0 * (1 - dr) + z1 * dr;
+    function sampleElevation(lat, lng) {
+      // Prefer Local High-Res (±1400m) Runner Grid first, then Macro Arena Grid
+      const localVal = sampleFromSingleGrid(state.localElevationGrid, lat, lng);
+      if (localVal !== null) return localVal;
+      return sampleFromSingleGrid(state.macroElevationGrid, lat, lng);
     }
 
     function computeSlopePercentAhead(lat, lng, headingDeg) {
-      if (!state.elevationGrid) return 0;
-      const lookAheadM = 18;
+      const lookAheadM = 20;
       const ahead = offsetLatLng(lat, lng, lookAheadM, headingDeg);
       const eNow = sampleElevation(lat, lng);
       const eAhead = sampleElevation(ahead.lat, ahead.lng);
@@ -1049,360 +1279,837 @@
       return ((eAhead - eNow) / lookAheadM) * 100;
     }
 
-    function speedForSlope(slopePct) {
+    function baseSpeedForSlope(slopePct) {
       const minS = Math.min(state.config.minSpeed, state.config.maxSpeed);
       const maxS = Math.max(state.config.minSpeed, state.config.maxSpeed);
       const midS = (minS + maxS) * 0.5;
-      if (!state.elevationGrid) return midS;
-      // +10% uphill -> minSpeed; -10% downhill -> maxSpeed; 0% -> midSpeed
+      if (!state.localElevationGrid && !state.macroElevationGrid) return midS;
       const clamped = Math.max(-10, Math.min(10, slopePct));
-      if (clamped >= 0) {
-        return midS - (clamped / 10) * (midS - minS);
-      }
+      if (clamped >= 0) return midS - (clamped / 10) * (midS - minS);
       return midS + (Math.abs(clamped) / 10) * (maxS - midS);
     }
 
-    async function fetchWalkablePathGraph(centerLat, centerLng, radiusM) {
-      if (overpassAbortCtrl) overpassAbortCtrl.abort();
-      overpassAbortCtrl = new AbortController();
-      state.roadGraphLoading = true;
+    /* =========================================================================
+       6. SCALABLE 15 KM CLUSTERED OVERPASS SECTOR STREAMING & HEDGED MIRRORS
+       ========================================================================= */
+    function getOverpassMirrorsForLocation(lat, lng) {
+      const mirrors = ['https://overpass.private.coffee/api/interpreter'];
+      const inUkIreland = (lat >= 49.5 && lat <= 61.5 && lng >= -11.0 && lng <= 2.5);
+      if (inUkIreland) {
+        mirrors.push('https://overpass.atownsend.org.uk/api/interpreter');
+      }
+      mirrors.push('https://maps.mail.ru/osm/tools/overpass/api/interpreter');
+      mirrors.push('https://overpass-api.de/api/interpreter');
+      return mirrors;
+    }
+
+    function isPointWellInsideLoadedSector(lat, lng, marginM = 380) {
+      for (const sec of state.pathGraph.loadedSectors) {
+        const d = distanceMeters(lat, lng, sec.lat, sec.lng);
+        if (d <= Math.max(120, sec.radius - marginM)) return true;
+      }
+      return false;
+    }
+
+    function isPointCoveredByAnySector(lat, lng) {
+      for (const sec of state.pathGraph.loadedSectors) {
+        if (distanceMeters(lat, lng, sec.lat, sec.lng) <= sec.radius * 0.96) return true;
+      }
+      return false;
+    }
+
+    function resetPathGraphStore() {
+      abortInFlightOverpass();
+      const pg = state.pathGraph;
+      pg.loading = false;
+      pg.ready = false;
+      pg.failed = false;
+      pg.wayCount = 0;
+      pg.loadedWayIds = new Set();
+      pg.loadedSectors = [];
+      pg.nodes = new Map();
+      pg.segments = [];
+      pg.polylines = [];
+      renderPathNetworkOverlay();
       updateNavStatusBadge();
+    }
 
-      const timeoutId = setTimeout(() => overpassAbortCtrl.abort(), 4000);
-      try {
-        const queryRadius = Math.min(2200, Math.round(radiusM * 1.08));
-        const q = `[out:json][timeout:4];(way["highway"~"^(footway|path|track|pedestrian|residential|living_street|unclassified|tertiary|secondary|service|cycleway|steps)$"](around:${queryRadius},${centerLat.toFixed(5)},${centerLng.toFixed(5)}););(._;>;);out skel qt;`;
-        const res = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          body: 'data=' + encodeURIComponent(q),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-          signal: overpassAbortCtrl.signal
-        });
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error('Overpass HTTP');
-        const json = await res.json();
+    function abortInFlightOverpass() {
+      for (const c of state.pathGraph.abortControllers) {
+        try { c.abort(); } catch (_) {}
+      }
+      state.pathGraph.abortControllers = [];
+    }
 
-        const rawNodes = new Map();
-        const ways = [];
-        for (const el of (json.elements || [])) {
-          if (el.type === 'node') {
-            rawNodes.set(el.id, { id: el.id, lat: el.lat, lng: el.lon, adj: [] });
-          } else if (el.type === 'way' && Array.isArray(el.nodes)) {
-            ways.push(el.nodes);
+    function rebuildGraphDerivedLists() {
+      const pg = state.pathGraph;
+      // Prune disconnected micro-islands (< 4 nodes) while preserving main street networks
+      const visited = new Set();
+      const components = [];
+      for (const node of pg.nodes.values()) {
+        if (visited.has(node.id) || node.neighborMap.size === 0) continue;
+        const comp = [];
+        const q = [node.id];
+        visited.add(node.id);
+        let head = 0;
+        while (head < q.length) {
+          const cid = q[head++];
+          comp.push(cid);
+          const cn = pg.nodes.get(cid);
+          if (!cn) continue;
+          for (const nbId of cn.neighborMap.keys()) {
+            if (!visited.has(nbId) && pg.nodes.has(nbId)) {
+              visited.add(nbId);
+              q.push(nbId);
+            }
           }
         }
+        if (comp.length >= 2) components.push(comp);
+      }
 
-        for (const nds of ways) {
-          for (let i = 0; i < nds.length - 1; i++) {
-            const a = rawNodes.get(nds[i]);
-            const b = rawNodes.get(nds[i + 1]);
-            if (!a || !b) continue;
-            if (!a.adj.includes(b.id)) a.adj.push(b.id);
-            if (!b.adj.includes(a.id)) b.adj.push(a.id);
+      const hasLarge = components.some(c => c.length >= 4);
+      const validIds = new Set();
+      for (const comp of components) {
+        if (!hasLarge || comp.length >= 4) {
+          for (const id of comp) validIds.add(id);
+        }
+      }
+
+      const segments = [];
+      const polylines = [];
+      const seenEdges = new Set();
+
+      for (const node of pg.nodes.values()) {
+        if (!validIds.has(node.id)) {
+          node.neighbors = [];
+          continue;
+        }
+        const nbs = [];
+        for (const [nbId, len] of node.neighborMap.entries()) {
+          if (!validIds.has(nbId)) continue;
+          nbs.push({ toId: nbId, len });
+          const eKey = node.id < nbId ? `${node.id}|${nbId}` : `${nbId}|${node.id}`;
+          if (!seenEdges.has(eKey)) {
+            seenEdges.add(eKey);
+            const other = pg.nodes.get(nbId);
+            if (other) {
+              segments.push({
+                aId: node.id, bId: other.id,
+                aLat: node.lat, aLng: node.lng,
+                bLat: other.lat, bLng: other.lng,
+                len
+              });
+              polylines.push([[node.lat, node.lng], [other.lat, other.lng]]);
+            }
           }
         }
+        node.neighbors = nbs;
+      }
 
-        // Filter connected nodes inside arena radius
-        const list = [];
-        const nodes = new Map();
-        for (const n of rawNodes.values()) {
-          if (n.adj.length > 0 && distanceMeters(centerLat, centerLng, n.lat, n.lng) <= radiusM * 0.98) {
-            nodes.set(n.id, n);
-            list.push(n);
+      pg.segments = segments;
+      pg.polylines = polylines;
+      pg.ready = segments.length > 0;
+    }
+
+    function pruneDistantNodesIfOverBudget() {
+      const pg = state.pathGraph;
+      if (pg.nodes.size <= MAX_GRAPH_NODES) return;
+
+      // Sort sectors oldest & farthest from runner first, prune nodes outside remaining sectors
+      if (pg.loadedSectors.length > 3) {
+        pg.loadedSectors.sort((a, b) =>
+          distanceMeters(state.player.lat, state.player.lng, a.lat, a.lng) -
+          distanceMeters(state.player.lat, state.player.lng, b.lat, b.lng)
+        );
+        pg.loadedSectors = pg.loadedSectors.slice(0, Math.max(3, pg.loadedSectors.length - 2));
+      }
+
+      const protectedIds = new Set();
+      for (const h of state.hagi) {
+        if (h.rail) {
+          protectedIds.add(h.rail.fromId);
+          protectedIds.add(h.rail.toId);
+        }
+      }
+
+      for (const [id, node] of pg.nodes.entries()) {
+        if (protectedIds.has(id)) continue;
+        let inAny = false;
+        for (const sec of pg.loadedSectors) {
+          if (distanceMeters(node.lat, node.lng, sec.lat, sec.lng) <= sec.radius + 150) {
+            inAny = true;
+            break;
           }
         }
-        // Prune adjacency links to kept nodes only
-        for (const n of list) {
-          n.adj = n.adj.filter(id => nodes.has(id));
-        }
-        const connected = list.filter(n => n.adj.length > 0);
-
-        if (connected.length >= 8) {
-          const cleanMap = new Map();
-          connected.forEach(n => cleanMap.set(n.id, n));
-          for (const n of connected) n.adj = n.adj.filter(id => cleanMap.has(id));
-          const finalNodes = connected.filter(n => n.adj.length > 0);
-          const finalMap = new Map();
-          finalNodes.forEach(n => finalMap.set(n.id, n));
-          state.roadGraph = { nodes: finalMap, list: finalNodes, ready: finalNodes.length >= 6 };
-          if (state.roadGraph.ready && state.config.navMode === 'roads') {
-            snapRoamingHagiToGraph();
+        if (!inAny) {
+          for (const nbId of node.neighborMap.keys()) {
+            const nb = pg.nodes.get(nbId);
+            if (nb) nb.neighborMap.delete(id);
           }
-        } else {
-          state.roadGraph = null;
+          pg.nodes.delete(id);
         }
-      } catch (_) {
-        clearTimeout(timeoutId);
-        state.roadGraph = null;
-      } finally {
-        state.roadGraphLoading = false;
-        updateNavStatusBadge();
       }
     }
 
-    function findNearestGraphNode(lat, lng, minDistFromPlayerM = 0) {
-      if (!state.roadGraph || !state.roadGraph.ready) return null;
-      let best = null;
-      let bestScore = Infinity;
-      for (const n of state.roadGraph.list) {
-        if (minDistFromPlayerM > 0) {
-          const dp = distanceMeters(state.player.lat, state.player.lng, n.lat, n.lng);
-          if (dp < minDistFromPlayerM) continue;
-        }
-        const d = distanceMeters(lat, lng, n.lat, n.lng);
-        if (d < bestScore) { bestScore = d; best = n; }
+    function mergeOverpassElementsIntoGraph(elements, requestedSectors) {
+      const pg = state.pathGraph;
+      const nowMs = performance.now();
+
+      for (const sec of requestedSectors) {
+        pg.loadedSectors.push({ lat: sec.lat, lng: sec.lng, radius: sec.radius, createdMs: nowMs });
       }
-      return best;
+
+      const getOrCreateVertex = (pt) => {
+        // Merge shared intersections at 1e-6° (~11cm) precision across streamed sectors
+        const key = `${pt.lat.toFixed(6)},${pt.lon.toFixed(6)}`;
+        let node = pg.nodes.get(key);
+        if (!node) {
+          node = { id: key, lat: pt.lat, lng: pt.lon, neighborMap: new Map(), neighbors: [] };
+          pg.nodes.set(key, node);
+        }
+        return node;
+      };
+
+      for (const el of (elements || [])) {
+        if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+        let added = false;
+        for (let i = 0; i < el.geometry.length - 1; i++) {
+          const pA = el.geometry[i];
+          const pB = el.geometry[i + 1];
+          if (!pA || !pB || typeof pA.lat !== 'number' || typeof pB.lat !== 'number') continue;
+
+          const nA = getOrCreateVertex(pA);
+          const nB = getOrCreateVertex(pB);
+          if (nA.id === nB.id) continue;
+
+          const len = distanceMeters(nA.lat, nA.lng, nB.lat, nB.lng);
+          if (len < 0.2) continue;
+
+          nA.neighborMap.set(nB.id, len);
+          nB.neighborMap.set(nA.id, len);
+          added = true;
+        }
+        if (added && el.id && !pg.loadedWayIds.has(el.id)) {
+          pg.loadedWayIds.add(el.id);
+          pg.wayCount = pg.loadedWayIds.size;
+        } else if (added && !el.id) {
+          pg.wayCount++;
+        }
+      }
+
+      pruneDistantNodesIfOverBudget();
+      rebuildGraphDerivedLists();
+    }
+
+    async function fetchOverpassSectorsUnion(sectorsToLoad) {
+      if (!sectorsToLoad || sectorsToLoad.length === 0) return;
+      const pg = state.pathGraph;
+      if (pg.loading) return;
+
+      abortInFlightOverpass();
+      const myToken = ++pg.fetchToken;
+      pg.loading = true;
+      pg.failed = false;
+      updateNavStatusBadge();
+
+      const hwRegex = '^(footway|path|track|bridleway|cycleway|pedestrian|residential|living_street|unclassified|tertiary|secondary|primary|primary_link|secondary_link|tertiary_link|steps)$';
+      const clauses = sectorsToLoad.map(s =>
+        `way["highway"~"${hwRegex}"]["access"!~"^(private|no)$"]["foot"!="no"](around:${Math.round(s.radius)},${s.lat.toFixed(6)},${s.lng.toFixed(6)});`
+      ).join('');
+      const query = `[out:json][timeout:14];(${clauses});out geom;`;
+
+      const refLat = sectorsToLoad[0].lat;
+      const refLng = sectorsToLoad[0].lng;
+      const mirrors = getOverpassMirrorsForLocation(refLat, refLng);
+
+      const attemptMirror = async (endpoint) => {
+        const ctrl = new AbortController();
+        pg.abortControllers.push(ctrl);
+        const tid = setTimeout(() => ctrl.abort(), 13500);
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: 'data=' + encodeURIComponent(query),
+            signal: ctrl.signal
+          });
+          clearTimeout(tid);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || !Array.isArray(data.elements)) throw new Error('Bad JSON');
+          return data.elements;
+        } catch (err) {
+          clearTimeout(tid);
+          throw err;
+        }
+      };
+
+      const elementsResult = await new Promise((resolve) => {
+        let nextIdx = 0;
+        let inFlight = 0;
+        let settled = false;
+        const hedgeTimers = [];
+        const clearHedges = () => hedgeTimers.forEach(t => clearTimeout(t));
+
+        const launchNext = () => {
+          if (settled || myToken !== pg.fetchToken) return;
+          if (nextIdx >= mirrors.length) {
+            if (inFlight === 0 && !settled) {
+              settled = true;
+              clearHedges();
+              resolve(null);
+            }
+            return;
+          }
+          const url = mirrors[nextIdx++];
+          inFlight++;
+
+          if (nextIdx < mirrors.length) {
+            const ht = setTimeout(() => {
+              if (!settled) launchNext();
+            }, 3200);
+            hedgeTimers.push(ht);
+          }
+
+          attemptMirror(url).then((elements) => {
+            inFlight--;
+            if (settled || myToken !== pg.fetchToken) return;
+            settled = true;
+            clearHedges();
+            abortInFlightOverpass();
+            resolve(elements);
+          }).catch(() => {
+            inFlight--;
+            if (settled || myToken !== pg.fetchToken) return;
+            if (nextIdx < mirrors.length) {
+              launchNext();
+            } else if (inFlight === 0) {
+              settled = true;
+              clearHedges();
+              resolve(null);
+            }
+          });
+        };
+
+        launchNext();
+      });
+
+      if (myToken !== pg.fetchToken) return;
+      pg.loading = false;
+
+      if (elementsResult !== null) {
+        mergeOverpassElementsIntoGraph(elementsResult, sectorsToLoad);
+        pg.failed = !pg.ready;
+        renderPathNetworkOverlay();
+        if (state.config.navMode === 'paths' && pg.ready) {
+          for (const h of state.hagi) {
+            if (!h.rail && isPointCoveredByAnySector(h.lat, h.lng)) {
+              snapHaggisToGraph(h, false);
+            }
+          }
+        }
+      } else {
+        if (!pg.ready) pg.failed = true;
+      }
+      updateNavStatusBadge();
+    }
+
+    function ensureSectorsForEntities(pointsList) {
+      const pg = state.pathGraph;
+      if (pg.loading) return;
+
+      // Single-circle load when arenaRadius <= 2000m
+      if (state.config.arenaRadius <= 2000) {
+        const needRadius = state.config.arenaRadius + 80;
+        const alreadyCovered = pg.loadedSectors.some(s =>
+          s.radius >= needRadius - 20 &&
+          distanceMeters(s.lat, s.lng, state.arenaCenter.lat, state.arenaCenter.lng) < 60
+        );
+        if (!alreadyCovered) {
+          fetchOverpassSectorsUnion([{
+            lat: state.arenaCenter.lat,
+            lng: state.arenaCenter.lng,
+            radius: needRadius
+          }]);
+        }
+        return;
+      }
+
+      // Arena > 2000m (up to 15,000m): greedy cluster uncovered entities into up to 3 x 1500m bubbles
+      const uncovered = pointsList.filter(pt => !isPointWellInsideLoadedSector(pt.lat, pt.lng, 380));
+      if (uncovered.length === 0) return;
+
+      const clusters = [];
+      for (const pt of uncovered) {
+        const coveredByBatch = clusters.some(c => distanceMeters(c.lat, c.lng, pt.lat, pt.lng) <= SECTOR_BUBBLE_M * 0.62);
+        if (!coveredByBatch) {
+          // Bias sector center slightly ahead if entity has a heading
+          const center = (typeof pt.heading === 'number')
+            ? offsetLatLng(pt.lat, pt.lng, 240, pt.heading)
+            : { lat: pt.lat, lng: pt.lng };
+          clusters.push({ lat: center.lat, lng: center.lng, radius: SECTOR_BUBBLE_M });
+          if (clusters.length >= 3) break;
+        }
+      }
+
+      if (clusters.length > 0) {
+        fetchOverpassSectorsUnion(clusters);
+      }
+    }
+
+    function checkBackgroundSectorStreaming(nowMs) {
+      if (state.config.navMode !== 'paths' && !state.config.showPathNetwork) return;
+      const pg = state.pathGraph;
+      if (pg.loading || nowMs - pg.lastSectorCheckMs < 4000) return;
+      pg.lastSectorCheckMs = nowMs;
+
+      const entities = [
+        { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+        ...state.hagi.map(h => ({ lat: h.lat, lng: h.lng, heading: h.heading }))
+      ];
+      ensureSectorsForEntities(entities);
+    }
+
+    function renderPathNetworkOverlay() {
+      if (!pathNetworkLayerGroup) return;
+      pathNetworkLayerGroup.clearLayers();
+      if (!state.config.showPathNetwork || !state.pathGraph.ready || state.pathGraph.polylines.length === 0) return;
+
+      const stroke = state.config.mapStyle === 'dusk' ? '#b892cc' : '#6d4c7d';
+      L.polyline(state.pathGraph.polylines, {
+        color: stroke,
+        weight: 2.2,
+        opacity: 0.62,
+        dashArray: '5 5',
+        interactive: false
+      }).addTo(pathNetworkLayerGroup);
     }
 
     function updateNavStatusBadge() {
-      const el = document.getElementById('hudNavStatus');
-      if (!el) return;
+      const hudBtn = document.getElementById('hudNavStatus');
+      const setupBtn = document.getElementById('setupNavStatusBtn');
+      const pg = state.pathGraph;
+
+      let label = 'Free Roam';
+      let isRetry = false;
+
       if (state.config.navMode === 'free') {
-        el.textContent = 'Free Roam';
-      } else if (state.roadGraphLoading) {
-        el.textContent = 'Mapping Paths…';
-      } else if (state.roadGraph && state.roadGraph.ready) {
-        el.textContent = 'On Paths & Streets';
+        label = 'Free Roam';
+      } else if (pg.loading && !pg.ready) {
+        label = 'Loading Paths…';
+      } else if (pg.loading && pg.ready) {
+        label = `Streaming • ${pg.wayCount} ways`;
+      } else if (pg.ready) {
+        label = `On Paths (${pg.wayCount} ways)`;
       } else {
-        el.textContent = 'Free Roam (Fallback)';
+        label = 'Free Roam Fallback — Retry';
+        isRetry = true;
       }
+
+      const styleEl = (el) => {
+        if (!el) return;
+        el.textContent = label;
+        if (isRetry) {
+          el.className = 'px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-400 font-extrabold text-[11px] shrink-0 underline cursor-pointer';
+        } else if (state.config.navMode === 'paths' && pg.ready) {
+          el.className = 'px-2.5 py-0.5 rounded-md bg-[#1b4332] text-[#fbf7ef] border border-[#122e22] font-bold text-[11px] shrink-0';
+        } else {
+          el.className = 'px-2.5 py-0.5 rounded-md bg-[#efe7d6] text-[#374151] border border-[#d6c8ad] font-bold text-[11px] shrink-0';
+        }
+      };
+
+      styleEl(hudBtn);
+      styleEl(setupBtn);
     }
 
     /* =========================================================================
-       6. CHROME-COMPLIANT SINGLE-STREAM GPS & ARENA AUTO-ANCHORING
+       7. STRICT 1D RAIL MOVEMENT, SNAP-TO-SEGMENT & FARTLEK JUNCTION AI
        ========================================================================= */
-    function checkInitialGpsPermission() {
-      if (!('geolocation' in navigator)) {
-        updateGpsBadges('unavailable', 'GPS Not Supported');
-        return;
+    function snapHaggisToGraph(h, enforceSafePlayerDist) {
+      const pg = state.pathGraph;
+      if (!pg.ready || pg.segments.length === 0) return false;
+
+      const safeMinM = enforceSafePlayerDist
+        ? Math.min(state.config.arenaRadius * 0.4, Math.max(state.config.catchDist * 2.2, 65))
+        : 0;
+
+      let bestSeg = null;
+      let bestProj = null;
+      let bestScore = Infinity;
+
+      for (const seg of pg.segments) {
+        // Fast bounding-box pre-filter (~1800m around Haggis) so snapping stays sub-millisecond even on large graphs
+        if (Math.abs(seg.aLat - h.lat) > 0.018 && Math.abs(seg.bLat - h.lat) > 0.018) continue;
+
+        const proj = projectPointOntoSegment(h.lat, h.lng, seg.aLat, seg.aLng, seg.bLat, seg.bLng);
+        const dp = distanceMeters(state.player.lat, state.player.lng, proj.lat, proj.lng);
+        if (safeMinM > 0 && dp < safeMinM) continue;
+
+        const dc = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, proj.lat, proj.lng);
+        const arenaPenalty = dc > state.config.arenaRadius ? (dc - state.config.arenaRadius) * 5 : 0;
+
+        let packPenalty = 0;
+        for (const other of state.hagi) {
+          if (other.id === h.id) continue;
+          const sep = distanceMeters(other.lat, other.lng, proj.lat, proj.lng);
+          if (sep < 75) packPenalty += (75 - sep) * 2.4;
+        }
+
+        const score = proj.perpDistM + arenaPenalty + packPenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          bestSeg = seg;
+          bestProj = proj;
+        }
       }
-      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
-        navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
-          // ONLY auto-start watchPosition on load if already 'granted'
-          if (perm.state === 'granted') {
-            startSingleGpsWatch(false);
-          } else {
-            updateGpsBadges('prompt', 'Tap Enable GPS');
+
+      if (!bestSeg) return false;
+
+      const dA = distanceMeters(state.player.lat, state.player.lng, bestSeg.aLat, bestSeg.aLng);
+      const dB = distanceMeters(state.player.lat, state.player.lng, bestSeg.bLat, bestSeg.bLng);
+      const goAtoB = dB >= dA;
+
+      const fromId = goAtoB ? bestSeg.aId : bestSeg.bId;
+      const toId = goAtoB ? bestSeg.bId : bestSeg.aId;
+      const distAlong = goAtoB ? (bestProj.t * bestSeg.len) : ((1 - bestProj.t) * bestSeg.len);
+
+      h.rail = {
+        fromId,
+        toId,
+        distAlong: Math.max(0, Math.min(bestSeg.len, distAlong)),
+        edgeLen: bestSeg.len
+      };
+      h.lat = bestProj.lat;
+      h.lng = bestProj.lng;
+
+      const fn = pg.nodes.get(fromId);
+      const tn = pg.nodes.get(toId);
+      if (fn && tn) {
+        h.heading = bearingDeg(fn.lat, fn.lng, tn.lat, tn.lng);
+        h.flipX = (h.heading > 180 && h.heading < 360);
+      }
+      if (h.marker) h.marker.setLatLng([h.lat, h.lng]);
+      return true;
+    }
+
+    function chooseNextRailEdge(h, atNodeId, prevNodeId) {
+      const pg = state.pathGraph;
+      const atNode = pg.nodes.get(atNodeId);
+      if (!atNode || !atNode.neighbors || atNode.neighbors.length === 0) return null;
+
+      if (atNode.neighbors.length === 1) {
+        const only = atNode.neighbors[0];
+        return { fromId: atNodeId, toId: only.toId, distAlong: 0, edgeLen: only.len };
+      }
+
+      const diff = state.config.difficulty;
+      const arenaR = state.config.arenaRadius;
+      const curCenterDist = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, atNode.lat, atNode.lng);
+      const awayBrng = bearingDeg(state.player.lat, state.player.lng, atNode.lat, atNode.lng);
+      const playerDistAtJunc = distanceMeters(state.player.lat, state.player.lng, atNode.lat, atNode.lng);
+
+      let bestNb = atNode.neighbors[0];
+      let bestScore = -Infinity;
+
+      for (const nb of atNode.neighbors) {
+        const candNode = pg.nodes.get(nb.toId);
+        if (!candNode) continue;
+
+        let score = 0;
+        if (nb.toId === prevNodeId) score -= 350;
+
+        // Circular Arena Containment
+        const candCenterDist = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, candNode.lat, candNode.lng);
+        if (candCenterDist > arenaR * 0.96) {
+          score -= 540 + (candCenterDist - arenaR * 0.96) * 4.5;
+          if (candCenterDist < curCenterDist) score += 270;
+        } else if (candCenterDist > arenaR * 0.85) {
+          score -= ((candCenterDist - arenaR * 0.85) / (arenaR * 0.15)) * 95;
+        }
+
+        // Inter-Haggis Separation across streets/trails
+        const candEdgeKey = atNodeId < nb.toId ? `${atNodeId}|${nb.toId}` : `${nb.toId}|${atNodeId}`;
+        for (const other of state.hagi) {
+          if (other.id === h.id) continue;
+          if (other.rail) {
+            const otherKey = other.rail.fromId < other.rail.toId
+              ? `${other.rail.fromId}|${other.rail.toId}`
+              : `${other.rail.toId}|${other.rail.fromId}`;
+            if (otherKey === candEdgeKey) score -= 185;
+            if (other.rail.toId === nb.toId) score -= 120;
           }
-        }).catch(() => {
-          updateGpsBadges('prompt', 'Tap Enable GPS');
-        });
+          const sepD = distanceMeters(other.lat, other.lng, candNode.lat, candNode.lng);
+          if (sepD < 80) score -= (80 - sepD) * 1.45;
+        }
+
+        // Evasion Difficulty, 2-Hop Dead-End Avoidance & Lateral Flanking
+        const edgeBrng = bearingDeg(atNode.lat, atNode.lng, candNode.lat, candNode.lng);
+        const angleFromAway = Math.abs(((edgeBrng - awayBrng + 540) % 360) - 180);
+        const candPlayerDist = distanceMeters(state.player.lat, state.player.lng, candNode.lat, candNode.lng);
+
+        if (diff === 'Easy') {
+          if (candPlayerDist < state.config.catchDist * 1.5) score -= 80;
+          score += (Math.random() - 0.5) * 170;
+        } else if (diff === 'Medium') {
+          score += (candPlayerDist - playerDistAtJunc) * 1.35;
+          score -= angleFromAway * 0.78;
+          score += (Math.random() - 0.5) * 72;
+        } else {
+          const deg1 = candNode.neighbors.length;
+          if (deg1 <= 1) {
+            score -= 240;
+          } else if (deg1 === 2) {
+            const hop2 = candNode.neighbors.find(x => x.toId !== atNodeId);
+            const hop2Node = hop2 ? pg.nodes.get(hop2.toId) : null;
+            if (hop2Node && hop2Node.neighbors.length <= 1) score -= 155;
+          }
+
+          if (curCenterDist > arenaR * 0.74 && playerDistAtJunc < 240) {
+            const flankBonus = 1 - Math.abs(angleFromAway - 75) / 75;
+            score += Math.max(0, flankBonus) * 130;
+          } else {
+            score -= angleFromAway * 1.05;
+          }
+          score += (candPlayerDist - playerDistAtJunc) * 1.65;
+          score += (Math.random() - 0.5) * (diff === 'Extreme' ? 20 : 38);
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestNb = nb;
+        }
       }
+
+      return { fromId: atNodeId, toId: bestNb.toId, distAlong: 0, edgeLen: bestNb.len };
     }
 
-    function startSingleGpsWatch(fromUserGesture) {
-      if (!('geolocation' in navigator)) {
-        if (fromUserGesture) showToast('Geolocation unsupported — try Indoor Sim Mode');
-        return;
-      }
-      if (state.gpsWatchId !== null) {
-        navigator.geolocation.clearWatch(state.gpsWatchId);
-        state.gpsWatchId = null;
-      }
-      if (state.gpsFallbackTimer) {
-        clearTimeout(state.gpsFallbackTimer);
-        state.gpsFallbackTimer = null;
+    // Fartlek Runner Pursuit Curve: Far grazing (>650m), Active flight (180-650m), Spooked 7s Sprint + 14s Winded Window (<180m)
+    function computeFartlekSpeedMultiplier(h, distPlayer, nowMs) {
+      const diff = state.config.difficulty;
+
+      if ((diff === 'Hard' || diff === 'Extreme') && distPlayer <= 180) {
+        if (nowMs >= h.fartlekNextTriggerMs) {
+          h.spookedUntilMs = nowMs + 7000;
+          h.windedUntilMs = nowMs + 21000; // 7s sprint + 14s winded recovery
+          h.fartlekNextTriggerMs = nowMs + 25000;
+        }
       }
 
-      updateGpsBadges('searching', 'Locating Satellites…');
-      let receivedFix = false;
+      if (nowMs < h.spookedUntilMs) {
+        h.effortState = 'spooked';
+        return diff === 'Extreme' ? 1.24 : 1.18;
+      }
+      if (nowMs < h.windedUntilMs) {
+        h.effortState = 'winded';
+        return 0.74;
+      }
 
-      const onPos = (pos) => {
-        receivedFix = true;
-        if (state.gpsFallbackTimer) {
-          clearTimeout(state.gpsFallbackTimer);
-          state.gpsFallbackTimer = null;
-        }
-        const { latitude, longitude, accuracy, heading } = pos.coords;
-        if (typeof heading === 'number' && !Number.isNaN(heading)) {
-          state.player.heading = heading;
-        }
-        updatePlayerPosition(latitude, longitude, accuracy || 15, true);
-      };
+      if (distPlayer > 650) {
+        h.effortState = 'grazing';
+        return diff === 'Easy' ? 0.55 : diff === 'Medium' ? 0.60 : 0.68;
+      }
 
-      const onErr = (err) => {
-        if (err && err.code === 1) {
-          updateGpsBadges('denied', 'GPS Denied — Use Sim');
-          if (fromUserGesture) showToast('GPS permission blocked. Enable location or Indoor Sim Mode.');
-        } else if (!state.player.hasRealFix) {
-          updateGpsBadges('prompt', 'Weak Signal');
-        }
-      };
-
-      // Single watchPosition stream (never fire simultaneous getCurrentPosition + watchPosition)
-      state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
-        enableHighAccuracy: true,
-        maximumAge: 5000,
-        timeout: 20000
-      });
-
-      // Sequential 6-second fallback to enableHighAccuracy: false if no fix arrives
-      state.gpsFallbackTimer = setTimeout(() => {
-        if (!receivedFix && !state.player.hasRealFix) {
-          if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
-          state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
-            enableHighAccuracy: false,
-            maximumAge: 15000,
-            timeout: 20000
-          });
-        }
-      }, 6000);
+      h.effortState = 'running';
+      return 1.0;
     }
 
-    function updateGpsBadges(status, text) {
-      const hudDot = document.getElementById('hudGpsDot');
-      const hudTxt = document.getElementById('hudGpsText');
-      const setDot = document.getElementById('setupGpsDot');
-      const setTit = document.getElementById('setupGpsTitle');
-      const btnGps = document.getElementById('btnEnableGps');
-
-      let dotClass = 'bg-amber-600';
-      if (status === 'locked') dotClass = 'bg-emerald-600';
-      else if (status === 'denied' || status === 'unavailable') dotClass = 'bg-red-600';
-
-      if (hudDot) hudDot.className = `w-2.5 h-2.5 rounded-full inline-block ${dotClass}`;
-      if (setDot) setDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`;
-      if (hudTxt) hudTxt.textContent = text;
-      if (setTit) setTit.textContent = status === 'locked' ? `GPS Locked (${text})` : text;
-      if (btnGps && status === 'locked') btnGps.textContent = 'GPS Active ✓';
-    }
-
-    function updatePlayerPosition(lat, lng, accuracyM, isRealGps) {
-      const prevLat = state.player.lat;
-      const prevLng = state.player.lng;
-      const movedM = distanceMeters(prevLat, prevLng, lat, lng);
-
-      if (movedM > 1.2) {
-        state.player.heading = bearingDeg(prevLat, prevLng, lat, lng);
+    function stepHaggisOnRail(h, dtSec, nowMs, distPlayer, speedMult) {
+      const pg = state.pathGraph;
+      if (!h.rail || !pg.nodes.has(h.rail.fromId) || !pg.nodes.has(h.rail.toId)) {
+        if (!snapHaggisToGraph(h, false)) return false;
       }
 
-      state.player.lat = lat;
-      state.player.lng = lng;
-      state.player.accuracy = Math.round(Math.max(4, accuracyM || 14));
+      let fromNode = pg.nodes.get(h.rail.fromId);
+      let toNode = pg.nodes.get(h.rail.toId);
+      if (!fromNode || !toNode) return false;
 
-      if (isRealGps) {
-        state.player.hasRealFix = true;
-        updateGpsBadges('locked', `±${state.player.accuracy}m`);
-      } else if (state.config.simMode) {
-        updateGpsBadges('searching', 'Sim Mode');
-      }
-
-      if (playerMarker) {
-        playerMarker.setLatLng([lat, lng]);
-        playerMarker.setIcon(L.divIcon({
-          className: 'player-div-icon',
-          html: SVG.player(state.player.heading),
-          iconSize: [40, 40],
-          iconAnchor: [20, 20]
-        }));
-      }
-      if (accuracyCircle) {
-        accuracyCircle.setLatLng([lat, lng]);
-        accuracyCircle.setRadius(state.player.accuracy);
+      // Mid-edge panic U-turn if runner blocks the node directly ahead within 35m
+      const playerDistToAhead = distanceMeters(state.player.lat, state.player.lng, toNode.lat, toNode.lng);
+      const playerDistToBehind = distanceMeters(state.player.lat, state.player.lng, fromNode.lat, fromNode.lng);
+      if (
+        playerDistToAhead <= 35 &&
+        playerDistToAhead < distPlayer &&
+        playerDistToBehind > playerDistToAhead + 3 &&
+        nowMs > (h.railReverseCooldownMs || 0)
+      ) {
+        const prevFrom = h.rail.fromId;
+        h.rail.fromId = h.rail.toId;
+        h.rail.toId = prevFrom;
+        h.rail.distAlong = Math.max(0, h.rail.edgeLen - h.rail.distAlong);
+        h.railReverseCooldownMs = nowMs + 2800;
+        fromNode = pg.nodes.get(h.rail.fromId);
+        toNode = pg.nodes.get(h.rail.toId);
       }
 
-      // Auto-anchor arena, terrain grid, path graph & roaming Hagi when first real GPS fix arrives!
-      if (isRealGps && !state.arenaAnchoredToRealGPS) {
-        state.arenaAnchoredToRealGPS = true;
-        relocateArenaTo(lat, lng, state.phase === 'hunting');
-        if (map) map.setView([lat, lng], 16);
-        showToast('Arena anchored to your live GPS position!');
-        return;
-      }
+      h.heading = bearingDeg(fromNode.lat, fromNode.lng, toNode.lat, toNode.lng);
+      h.slopePct = computeSlopePercentAhead(h.lat, h.lng, h.heading);
+      h.speed = baseSpeedForSlope(h.slopePct) * speedMult;
 
-      // Accumulate hunt stats & breadcrumb track
-      if (state.phase === 'hunting' && movedM >= 1.5 && movedM < 250) {
-        state.sessionDistM += movedM;
-        const newElev = sampleElevation(lat, lng);
-        if (newElev !== null && state.player.elevation !== null) {
-          const dElev = newElev - state.player.elevation;
-          if (dElev > 0.3) state.sessionClimbM += dElev;
-        }
-        state.player.elevation = newElev;
-        state.playerTrack.push({ lat, lng, t: performance.now() - state.sessionStartMs });
-      }
-    }
+      let remM = h.speed * dtSec;
+      const movedM = remM;
+      let hops = 0;
 
-    function relocateArenaTo(lat, lng, respawnActiveHagi) {
-      state.arenaCenter = { lat, lng };
-      if (arenaCircle) {
-        arenaCircle.setLatLng([lat, lng]);
-        arenaCircle.setRadius(state.config.arenaRadius);
-      }
-      fetchArenaElevationGrid(lat, lng, state.config.arenaRadius);
-      if (state.config.navMode === 'roads') {
-        fetchWalkablePathGraph(lat, lng, state.config.arenaRadius);
-      }
-      if (respawnActiveHagi && state.hagi.length > 0) {
-        state.playerTrack = [{ lat, lng, t: 0 }];
-        for (const h of state.hagi) {
-          const pt = pickSpawnCoordinates();
-          h.lat = pt.lat;
-          h.lng = pt.lng;
-          h.currNodeId = pt.nodeId || null;
-          h.targetNodeId = null;
-          h.track = [{ lat: pt.lat, lng: pt.lng, t: performance.now() - state.sessionStartMs }];
-          clearHoofprints(h);
-          if (h.marker) h.marker.setLatLng([h.lat, h.lng]);
+      while (remM > 0 && hops < 12) {
+        hops++;
+        const edgeRem = Math.max(0, h.rail.edgeLen - h.rail.distAlong);
+        if (remM < edgeRem) {
+          h.rail.distAlong += remM;
+          remM = 0;
+        } else {
+          remM -= edgeRem;
+          const nextRail = chooseNextRailEdge(h, h.rail.toId, h.rail.fromId);
+          if (!nextRail || nextRail.edgeLen <= 0) {
+            h.rail.distAlong = h.rail.edgeLen;
+            remM = 0;
+            break;
+          }
+          h.rail = nextRail;
         }
       }
+
+      fromNode = pg.nodes.get(h.rail.fromId);
+      toNode = pg.nodes.get(h.rail.toId);
+      if (fromNode && toNode) {
+        const u = h.rail.edgeLen > 0 ? Math.max(0, Math.min(1, h.rail.distAlong / h.rail.edgeLen)) : 0;
+        h.lat = fromNode.lat + (toNode.lat - fromNode.lat) * u;
+        h.lng = fromNode.lng + (toNode.lng - fromNode.lng) * u;
+        h.heading = bearingDeg(fromNode.lat, fromNode.lng, toNode.lat, toNode.lng);
+      }
+
+      postMoveHaggisVisuals(h, movedM, nowMs, distPlayer);
+      return true;
     }
 
     /* =========================================================================
-       7. WILD HAGGIS PACK MANAGEMENT, EVASION AI & HOOFPRINTS
+       8. STAGGERED RUNNER RING SPAWNING, PACK MANAGEMENT & HOOFPRINTS
        ========================================================================= */
     let nextHaggisUid = 1;
 
-    function pickSpawnCoordinates() {
+    function pickRunnerRingSpawn(ringIndex, totalPack, isAheadRespawn) {
       const r = state.config.arenaRadius;
-      const minD = Math.min(r * 0.42, Math.max(state.config.catchDist * 2.3, 55));
-      const maxD = r * 0.84;
+      let minD, maxD;
 
-      if (state.config.navMode === 'roads' && state.roadGraph && state.roadGraph.ready) {
-        const candidates = state.roadGraph.list.filter(n => {
-          const dp = distanceMeters(state.player.lat, state.player.lng, n.lat, n.lng);
-          if (dp < minD) return false;
-          // Prefer scattered away from existing Hagi
-          for (const other of state.hagi) {
-            if (distanceMeters(other.lat, other.lng, n.lat, n.lng) < 35) return false;
-          }
-          return true;
-        });
-        const pool = candidates.length > 0 ? candidates : state.roadGraph.list;
-        const chosen = pool[Math.floor(Math.random() * pool.length)];
-        if (chosen) return { lat: chosen.lat, lng: chosen.lng, nodeId: chosen.id };
+      if (isAheadRespawn) {
+        // Endless Glen Respawn: 350m to min(2200m, 0.78 * arenaRadius), biased ahead/flanking runner
+        minD = Math.min(350, r * 0.45);
+        maxD = Math.max(minD + 45, Math.min(2200, r * 0.78));
+      } else if (r <= 600) {
+        minD = Math.min(r * 0.38, Math.max(state.config.catchDist * 2.1, 55));
+        maxD = r * 0.85;
+      } else {
+        // Staggered Runner Rings: first 1–2 Hagi at engaging 250m–950m pursuit range; rest spread across mid/far rings up to 0.85*R
+        const engageQuota = totalPack >= 3 ? 2 : 1;
+        if (ringIndex < engageQuota) {
+          minD = Math.min(250, r * 0.35);
+          maxD = Math.min(950, r * 0.82);
+        } else {
+          const outerCount = Math.max(1, totalPack - engageQuota);
+          const slot = (ringIndex - engageQuota) / outerCount;
+          const bandSpan = (r * 0.85 - Math.min(850, r * 0.4)) / outerCount;
+          const bandStart = Math.min(850, r * 0.4) + slot * (r * 0.85 - Math.min(850, r * 0.4));
+          minD = Math.max(state.config.catchDist * 2.4, bandStart);
+          maxD = Math.min(r * 0.86, minD + Math.max(180, bandSpan));
+        }
       }
 
-      // Free Roam scattered angle
+      // First try picking a loaded path segment inside the desired distance band
+      if (state.config.navMode === 'paths' && state.pathGraph.ready && state.pathGraph.segments.length > 0) {
+        let bestSpawn = null;
+        let bestScore = -Infinity;
+        const segs = state.pathGraph.segments;
+        const sampleCount = Math.min(60, segs.length);
+
+        for (let i = 0; i < sampleCount; i++) {
+          const seg = segs[Math.floor(Math.random() * segs.length)];
+          const t = 0.2 + Math.random() * 0.6;
+          const lat = seg.aLat + (seg.bLat - seg.aLat) * t;
+          const lng = seg.aLng + (seg.bLng - seg.aLng) * t;
+
+          const dp = distanceMeters(state.player.lat, state.player.lng, lat, lng);
+          const dc = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, lat, lng);
+          if (dc > r * 0.94 || dp < state.config.catchDist * 1.9) continue;
+
+          let score = 0;
+          if (dp < minD) score -= (minD - dp) * 2.5;
+          else if (dp > maxD) score -= (dp - maxD) * 1.8;
+          else score += 260;
+
+          if (isAheadRespawn) {
+            const br = bearingDeg(state.player.lat, state.player.lng, lat, lng);
+            const rel = Math.abs(((br - state.player.heading + 540) % 360) - 180);
+            score += (180 - rel) * 1.6; // Bias ahead/flanking runner travel direction
+          }
+
+          let minSep = dp;
+          for (const other of state.hagi) {
+            minSep = Math.min(minSep, distanceMeters(other.lat, other.lng, lat, lng));
+          }
+          score += Math.min(400, minSep * 0.7);
+
+          if (score > bestScore) {
+            bestScore = score;
+            const dA = distanceMeters(state.player.lat, state.player.lng, seg.aLat, seg.aLng);
+            const dB = distanceMeters(state.player.lat, state.player.lng, seg.bLat, seg.bLng);
+            const goAtoB = dB >= dA;
+            bestSpawn = {
+              lat, lng,
+              rail: {
+                fromId: goAtoB ? seg.aId : seg.bId,
+                toId: goAtoB ? seg.bId : seg.aId,
+                distAlong: goAtoB ? t * seg.len : (1 - t) * seg.len,
+                edgeLen: seg.len
+              }
+            };
+          }
+        }
+        if (bestSpawn && bestScore > 0) return bestSpawn;
+      }
+
+      // Geometric ring placement (snaps onto road rail automatically once its local sector streams in)
       let bestPt = null;
-      let bestMinSep = -1;
-      for (let attempt = 0; attempt < 10; attempt++) {
-        const dist = minD + Math.random() * Math.max(20, maxD - minD);
-        const angle = Math.random() * 360;
-        const cand = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, dist, angle);
+      let bestScore = -Infinity;
+      for (let attempt = 0; attempt < 18; attempt++) {
+        const dist = minD + Math.random() * Math.max(30, maxD - minD);
+        let angle;
+        if (isAheadRespawn) {
+          angle = (state.player.heading + (Math.random() - 0.5) * 150 + 360) % 360;
+        } else {
+          angle = ((ringIndex / Math.max(1, totalPack)) * 360 + (Math.random() - 0.5) * 65 + 360) % 360;
+        }
+        let cand = offsetLatLng(state.player.lat, state.player.lng, dist, angle);
+        const dc = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, cand.lat, cand.lng);
+        if (dc > r * 0.9) {
+          const brFromCenter = bearingDeg(state.arenaCenter.lat, state.arenaCenter.lng, cand.lat, cand.lng);
+          cand = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, r * 0.85, brFromCenter);
+        }
         const dp = distanceMeters(state.player.lat, state.player.lng, cand.lat, cand.lng);
         if (dp < state.config.catchDist * 1.8) continue;
+
         let minSep = dp;
         for (const other of state.hagi) {
           minSep = Math.min(minSep, distanceMeters(other.lat, other.lng, cand.lat, cand.lng));
         }
-        if (minSep > bestMinSep) {
-          bestMinSep = minSep;
+        if (minSep > bestScore) {
+          bestScore = minSep;
           bestPt = cand;
         }
       }
-      if (!bestPt) bestPt = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, Math.max(60, r * 0.6), Math.random() * 360);
-      return { lat: bestPt.lat, lng: bestPt.lng, nodeId: null };
+      if (!bestPt) bestPt = offsetLatLng(state.arenaCenter.lat, state.arenaCenter.lng, Math.max(70, r * 0.55), Math.random() * 360);
+      return { lat: bestPt.lat, lng: bestPt.lng, rail: null };
     }
 
-    function spawnSingleHaggis() {
+    function spawnSingleHaggis(ringIndex = 0, totalPack = 1, isAheadRespawn = false) {
       const clan = HAGGIS_CLAN[state.nextClanIdx % HAGGIS_CLAN.length];
       state.nextClanIdx++;
-      const spawn = pickSpawnCoordinates();
+      const spawn = pickRunnerRingSpawn(ringIndex, totalPack, isAheadRespawn);
       const id = nextHaggisUid++;
-      const heading = Math.random() * 360;
-      const nowRel = state.phase === 'hunting' ? Math.max(0, performance.now() - state.sessionStartMs) : 0;
+      let heading = Math.random() * 360;
+
+      if (spawn.rail && state.pathGraph.ready) {
+        const fn = state.pathGraph.nodes.get(spawn.rail.fromId);
+        const tn = state.pathGraph.nodes.get(spawn.rail.toId);
+        if (fn && tn) heading = bearingDeg(fn.lat, fn.lng, tn.lat, tn.lng);
+      }
 
       const h = {
         id,
@@ -1413,10 +2120,12 @@
         flipX: heading > 180,
         slopePct: 0,
         speed: (state.config.minSpeed + state.config.maxSpeed) * 0.5,
-        currNodeId: spawn.nodeId,
-        targetNodeId: null,
-        burstUntilMs: 0,
-        burstCooldownMs: 0,
+        effortState: 'running', // 'grazing' | 'running' | 'spooked' | 'winded'
+        spookedUntilMs: 0,
+        windedUntilMs: 0,
+        fartlekNextTriggerMs: 0,
+        rail: spawn.rail || null,
+        railReverseCooldownMs: 0,
         distSinceHoofM: 0,
         distSinceTrackM: 0,
         hoofs: [],
@@ -1425,9 +2134,13 @@
         spottedAtMs: 0,
         spottedLat: spawn.lat,
         spottedLng: spawn.lng,
-        spawnedAtMs: performance.now(),
-        track: [{ lat: spawn.lat, lng: spawn.lng, t: nowRel }]
+        spawnedAtRunMs: state.elapsedRunMs,
+        track: [{ lat: spawn.lat, lng: spawn.lng, t: state.elapsedRunMs }]
       };
+
+      if (state.config.navMode === 'paths' && state.pathGraph.ready && !h.rail && isPointCoveredByAnySector(h.lat, h.lng)) {
+        snapHaggisToGraph(h, true);
+      }
 
       if (map) {
         h.marker = L.marker([h.lat, h.lng], {
@@ -1440,7 +2153,6 @@
           zIndexOffset: 700
         }).addTo(map);
 
-        // Tap-to-Pin Focus on any Haggis marker
         h.marker.on('click', (ev) => {
           if (ev && ev.originalEvent) ev.originalEvent.stopPropagation();
           state.pinnedHaggisId = (state.pinnedHaggisId === h.id) ? null : h.id;
@@ -1458,9 +2170,7 @@
 
     function clearHoofprints(h) {
       if (!hoofLayerGroup) return;
-      for (const hf of h.hoofs) {
-        hoofLayerGroup.removeLayer(hf.marker);
-      }
+      for (const hf of h.hoofs) hoofLayerGroup.removeLayer(hf.marker);
       h.hoofs = [];
     }
 
@@ -1482,14 +2192,12 @@
       const clamped = Math.max(1, Math.min(10, Math.round(newSize)));
       state.config.packSize = clamped;
       syncConfigUI();
-
       if (state.phase !== 'hunting') return;
 
       while (state.hagi.length < clamped) {
-        spawnSingleHaggis();
+        spawnSingleHaggis(state.hagi.length, clamped, false);
       }
       while (state.hagi.length > clamped) {
-        // Remove excess unpinned Hagi farthest from player first
         const unpinned = state.hagi.filter(h => h.id !== state.pinnedHaggisId);
         const pool = unpinned.length > 0 ? unpinned : state.hagi;
         pool.sort((a, b) =>
@@ -1498,153 +2206,75 @@
         );
         removeSingleHaggis(pool[0]);
       }
+      if (state.config.navMode === 'paths') {
+        ensureSectorsForEntities([
+          { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+          ...state.hagi
+        ]);
+      }
       updateHudDisplay();
-    }
-
-    function snapRoamingHagiToGraph() {
-      if (!state.roadGraph || !state.roadGraph.ready) return;
-      for (const h of state.hagi) {
-        const nearest = findNearestGraphNode(h.lat, h.lng, 0);
-        if (nearest) {
-          h.currNodeId = nearest.id;
-          h.targetNodeId = nearest.id;
-        }
-      }
-    }
-
-    function chooseNextGraphTarget(h) {
-      const g = state.roadGraph;
-      if (!g || !g.ready) return null;
-      let curr = g.nodes.get(h.currNodeId);
-      if (!curr) {
-        curr = findNearestGraphNode(h.lat, h.lng, 0);
-        if (!curr) return null;
-        h.currNodeId = curr.id;
-      }
-      if (!curr.adj || curr.adj.length === 0) return null;
-
-      const diff = state.config.difficulty;
-      const awayBrng = bearingDeg(state.player.lat, state.player.lng, h.lat, h.lng);
-      let bestId = curr.adj[0];
-      let bestScore = -Infinity;
-
-      for (const candId of curr.adj) {
-        const cand = g.nodes.get(candId);
-        if (!cand) continue;
-        const distPlayer = distanceMeters(state.player.lat, state.player.lng, cand.lat, cand.lng);
-        const edgeBrng = bearingDeg(curr.lat, curr.lng, cand.lat, cand.lng);
-        let alignDiff = Math.abs(((edgeBrng - awayBrng + 540) % 360) - 180);
-        let score = distPlayer * 0.7 - alignDiff * 0.45;
-
-        // Inter-Haggis scatter separation across junctions
-        for (const other of state.hagi) {
-          if (other.id === h.id) continue;
-          const sep = distanceMeters(other.lat, other.lng, cand.lat, cand.lng);
-          if (sep < 70) score -= (70 - sep) * 1.3;
-        }
-
-        // Dead-end avoidance on Hard & Extreme
-        if ((diff === 'Hard' || diff === 'Extreme') && cand.adj.length <= 1) {
-          score -= 95;
-        }
-        // Slight randomness scaled inversely by difficulty
-        const jitter = diff === 'Easy' ? 85 : diff === 'Medium' ? 40 : 16;
-        score += (Math.random() - 0.5) * jitter;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestId = candId;
-        }
-      }
-      return bestId;
     }
 
     function stepHaggisAI(h, dtSec, nowMs) {
       const diff = state.config.difficulty;
       const distPlayer = distanceMeters(state.player.lat, state.player.lng, h.lat, h.lng);
-      const awarenessM = diff === 'Easy' ? 95 : diff === 'Medium' ? 175 : diff === 'Hard' ? 280 : 420;
 
-      // Sprint bursts on Hard / Extreme when player closes in
-      if ((diff === 'Hard' || diff === 'Extreme') && distPlayer < 75 && nowMs > h.burstCooldownMs) {
-        h.burstUntilMs = nowMs + 2600;
-        h.burstCooldownMs = nowMs + 9000;
+      // Pause translation while this Haggis's local road sector is actively loading so it never cuts across buildings
+      if (state.config.navMode === 'paths' && !h.rail && state.pathGraph.loading && !isPointCoveredByAnySector(h.lat, h.lng)) {
+        return;
       }
-      const burstMult = nowMs < h.burstUntilMs ? 1.24 : 1.0;
 
-      const usingGraph = state.config.navMode === 'roads' && state.roadGraph && state.roadGraph.ready;
+      const speedMult = computeFartlekSpeedMultiplier(h, distPlayer, nowMs);
 
-      if (usingGraph) {
-        if (!h.targetNodeId) h.targetNodeId = chooseNextGraphTarget(h);
-        const targetNode = h.targetNodeId ? state.roadGraph.nodes.get(h.targetNodeId) : null;
-        if (targetNode) {
-          const dNode = distanceMeters(h.lat, h.lng, targetNode.lat, targetNode.lng);
-          h.heading = bearingDeg(h.lat, h.lng, targetNode.lat, targetNode.lng);
-          h.slopePct = computeSlopePercentAhead(h.lat, h.lng, h.heading);
-          h.speed = speedForSlope(h.slopePct) * burstMult;
-          const stepM = h.speed * dtSec;
-
-          if (dNode <= Math.max(2.2, stepM * 1.15)) {
-            h.lat = targetNode.lat;
-            h.lng = targetNode.lng;
-            h.currNodeId = targetNode.id;
-            h.targetNodeId = chooseNextGraphTarget(h);
-          } else {
-            const moved = offsetLatLng(h.lat, h.lng, stepM, h.heading);
-            h.lat = moved.lat;
-            h.lng = moved.lng;
-          }
-          postMoveHaggisUpdate(h, h.speed * dtSec, nowMs, distPlayer);
-          return;
+      if (state.config.navMode === 'paths' && state.pathGraph.ready) {
+        if (h.rail || isPointCoveredByAnySector(h.lat, h.lng)) {
+          if (stepHaggisOnRail(h, dtSec, nowMs, distPlayer, speedMult)) return;
         }
       }
 
-      // 2D Free Roam Steering (with player evasion, inter-Haggis separation & lateral boundary flanking)
-      let vx = Math.sin(h.heading * DEG2RAD) * 0.8;
-      let vy = Math.cos(h.heading * DEG2RAD) * 0.8;
+      // 2D Free Roam Open Fells Steering (or clean fallback if Overpass mirrors are completely unreachable)
+      const awarenessM = diff === 'Easy' ? 140 : diff === 'Medium' ? 280 : diff === 'Hard' ? 450 : 620;
+      let vx = Math.sin(h.heading * DEG2RAD) * 0.85;
+      let vy = Math.cos(h.heading * DEG2RAD) * 0.85;
 
-      // Evasion away from player
       if (distPlayer < awarenessM) {
         const awayBr = bearingDeg(state.player.lat, state.player.lng, h.lat, h.lng);
-        const weight = (1 - distPlayer / awarenessM) * (diff === 'Easy' ? 1.1 : diff === 'Medium' ? 1.9 : 2.8);
+        const weight = (1 - distPlayer / awarenessM) * (diff === 'Easy' ? 1.15 : diff === 'Medium' ? 1.95 : 2.85);
         vx += Math.sin(awayBr * DEG2RAD) * weight;
         vy += Math.cos(awayBr * DEG2RAD) * weight;
       }
 
-      // Inter-Haggis separation steering so pack scatters down different hills
       for (const other of state.hagi) {
         if (other.id === h.id) continue;
         const sepM = distanceMeters(other.lat, other.lng, h.lat, h.lng);
-        if (sepM < 85 && sepM > 0.1) {
+        if (sepM < 110 && sepM > 0.1) {
           const repBr = bearingDeg(other.lat, other.lng, h.lat, h.lng);
-          const repW = ((85 - sepM) / 85) * 1.75;
+          const repW = ((110 - sepM) / 110) * 1.8;
           vx += Math.sin(repBr * DEG2RAD) * repW;
           vy += Math.cos(repBr * DEG2RAD) * repW;
         }
       }
 
-      // Circular boundary containment & lateral flanking on Medium/Hard/Extreme
       const distCenter = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, h.lat, h.lng);
       const maxR = state.config.arenaRadius * 0.92;
       if (distCenter > maxR * 0.78) {
         const inwardBr = bearingDeg(h.lat, h.lng, state.arenaCenter.lat, state.arenaCenter.lng);
-        const urgency = Math.min(3.4, ((distCenter - maxR * 0.78) / (maxR * 0.22)) * 2.6);
+        const urgency = Math.min(3.5, ((distCenter - maxR * 0.78) / (maxR * 0.22)) * 2.6);
         vx += Math.sin(inwardBr * DEG2RAD) * urgency;
         vy += Math.cos(inwardBr * DEG2RAD) * urgency;
 
-        if (diff !== 'Easy' && distPlayer < 140) {
-          // Flank tangentially instead of getting pinned straight against the boundary fence
-          const tangent1 = (inwardBr + 90) % 360;
-          const tangent2 = (inwardBr + 270) % 360;
-          const p1 = offsetLatLng(h.lat, h.lng, 20, tangent1);
-          const p2 = offsetLatLng(h.lat, h.lng, 20, tangent2);
+        if (diff !== 'Easy' && distPlayer < 220) {
+          const t1 = (inwardBr + 90) % 360;
+          const t2 = (inwardBr + 270) % 360;
+          const p1 = offsetLatLng(h.lat, h.lng, 25, t1);
+          const p2 = offsetLatLng(h.lat, h.lng, 25, t2);
           const flankBr = distanceMeters(state.player.lat, state.player.lng, p1.lat, p1.lng) >=
-                          distanceMeters(state.player.lat, state.player.lng, p2.lat, p2.lng) ? tangent1 : tangent2;
-          vx += Math.sin(flankBr * DEG2RAD) * 1.85;
-          vy += Math.cos(flankBr * DEG2RAD) * 1.85;
+                          distanceMeters(state.player.lat, state.player.lng, p2.lat, p2.lng) ? t1 : t2;
+          vx += Math.sin(flankBr * DEG2RAD) * 1.9;
+          vy += Math.cos(flankBr * DEG2RAD) * 1.9;
         }
       }
 
-      // Gentle organic wander
       const wander = (Math.random() - 0.5) * 0.45;
       const desiredHeading = (Math.atan2(vx, vy) * RAD2DEG + wander * 35 + 360) % 360;
       let delta = ((desiredHeading - h.heading + 540) % 360) - 180;
@@ -1653,11 +2283,10 @@
       h.heading = (h.heading + delta + 360) % 360;
 
       h.slopePct = computeSlopePercentAhead(h.lat, h.lng, h.heading);
-      h.speed = speedForSlope(h.slopePct) * burstMult;
+      h.speed = baseSpeedForSlope(h.slopePct) * speedMult;
       const stepM = h.speed * dtSec;
       let nextPt = offsetLatLng(h.lat, h.lng, stepM, h.heading);
 
-      // Hard clamp inside arena circle
       const nextCenterD = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, nextPt.lat, nextPt.lng);
       if (nextCenterD > state.config.arenaRadius * 0.96) {
         const backBr = bearingDeg(state.arenaCenter.lat, state.arenaCenter.lng, nextPt.lat, nextPt.lng);
@@ -1667,27 +2296,25 @@
 
       h.lat = nextPt.lat;
       h.lng = nextPt.lng;
-      postMoveHaggisUpdate(h, stepM, nowMs, distPlayer);
+      postMoveHaggisVisuals(h, stepM, nowMs, distPlayer);
     }
 
-    function postMoveHaggisUpdate(h, stepM, nowMs, distPlayer) {
+    function postMoveHaggisVisuals(h, stepM, nowMs, distPlayer) {
       h.flipX = (h.heading > 180 && h.heading < 360);
       h.distSinceHoofM += stepM;
       h.distSinceTrackM += stepM;
 
-      // Record route breadcrumb every ~5m
-      if (h.distSinceTrackM >= 5) {
+      if (h.distSinceTrackM >= Math.max(6, state.config.arenaRadius / 400)) {
         h.distSinceTrackM = 0;
-        h.track.push({ lat: h.lat, lng: h.lng, t: Math.max(0, nowMs - state.sessionStartMs) });
+        h.track.push({ lat: h.lat, lng: h.lng, t: state.elapsedRunMs });
       }
 
-      // Drop slope-colored hoofprints spaced naturally by speed (5-6 fading prints)
-      const hoofSpacingM = Math.max(4.5, Math.min(11, h.speed * 2.4));
+      const hoofSpacingM = Math.max(5, Math.min(13, h.speed * 2.5));
       if (h.distSinceHoofM >= hoofSpacingM && hoofLayerGroup) {
         h.distSinceHoofM = 0;
         let color = '#5c4033'; // Peat brown level
-        if (h.slopePct >= 3.5) color = '#c86d2d';      // Copper/amber uphill effort
-        else if (h.slopePct <= -3.5) color = '#1f7a7a'; // Highland teal downhill sprint
+        if (h.slopePct >= 3.5) color = '#c86d2d';      // Copper/amber uphill slow
+        else if (h.slopePct <= -3.5) color = '#1f7a7a'; // Highland teal downhill fast
 
         const hoofMarker = L.marker([h.lat, h.lng], {
           icon: L.divIcon({
@@ -1705,7 +2332,6 @@
           const oldest = h.hoofs.shift();
           hoofLayerGroup.removeLayer(oldest.marker);
         }
-        // Fade older prints smoothly without flashing
         h.hoofs.forEach((hf, idx) => {
           const op = 0.24 + ((idx + 1) / h.hoofs.length) * 0.64;
           hf.marker.setIcon(L.divIcon({
@@ -1717,8 +2343,8 @@
         });
       }
 
-      // Extreme Difficulty fog-of-heather: hide live marker when far (>135m) & drop static "Last Spotted Xs ago" marker
-      const isExtremeHidden = state.config.difficulty === 'Extreme' && distPlayer > 135;
+      // Extreme mode: static non-flashing "Last Spotted Xs ago" heather marker when > 130m away
+      const isExtremeHidden = state.config.difficulty === 'Extreme' && distPlayer > 130;
       if (h.marker) {
         h.marker.setLatLng([h.lat, h.lng]);
         const el = h.marker.getElement();
@@ -1742,8 +2368,8 @@
               icon: L.divIcon({
                 className: 'spotted-div-icon',
                 html: SVG.lastSpotted(h.clan.name, 0),
-                iconSize: [90, 34],
-                iconAnchor: [45, 10]
+                iconSize: [140, 34],
+                iconAnchor: [70, 10]
               }),
               interactive: false
             }).addTo(map);
@@ -1756,8 +2382,8 @@
           h.spottedMarker.setIcon(L.divIcon({
             className: 'spotted-div-icon',
             html: SVG.lastSpotted(h.clan.name, secs),
-            iconSize: [90, 34],
-            iconAnchor: [45, 10]
+            iconSize: [140, 34],
+            iconAnchor: [70, 10]
           }));
         }
       } else if (h.spottedMarker && map) {
@@ -1796,7 +2422,243 @@
     }
 
     /* =========================================================================
-       8. HANDS-FREE VOICE CALLOUTS & WARM WOODBLOCK WEB AUDIO
+       9. CHROME USER-GESTURE GPS, JITTER FILTERING & LIVE RUNNER TELEMETRY
+       ========================================================================= */
+    function checkInitialGpsPermission() {
+      if (!('geolocation' in navigator)) {
+        updateGpsBadges('unavailable', 'No GPS');
+        return;
+      }
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
+          if (perm.state === 'granted') {
+            startSingleGpsWatch(false);
+          } else {
+            updateGpsBadges('prompt', 'Tap Enable GPS');
+          }
+        }).catch(() => updateGpsBadges('prompt', 'Tap Enable GPS'));
+      }
+    }
+
+    function startSingleGpsWatch(fromUserGesture) {
+      if (!('geolocation' in navigator)) {
+        if (fromUserGesture) showToast('Geolocation unsupported — use Indoor Sim Mode');
+        return;
+      }
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+      }
+      if (state.gpsFallbackTimer) {
+        clearTimeout(state.gpsFallbackTimer);
+        state.gpsFallbackTimer = null;
+      }
+
+      updateGpsBadges('searching', 'Locating…');
+      let gotFix = false;
+
+      const onPos = (pos) => {
+        gotFix = true;
+        if (state.gpsFallbackTimer) { clearTimeout(state.gpsFallbackTimer); state.gpsFallbackTimer = null; }
+        const { latitude, longitude, accuracy, heading } = pos.coords;
+        if (typeof heading === 'number' && !Number.isNaN(heading)) {
+          state.player.heading = heading;
+        }
+        updatePlayerPosition(latitude, longitude, accuracy || 14, true);
+      };
+
+      const onErr = (err) => {
+        if (err && err.code === 1) {
+          updateGpsBadges('denied', 'GPS Denied');
+          if (fromUserGesture) showToast('GPS permission denied — enable Location or Sim Mode');
+        } else if (!state.player.hasRealFix) {
+          updateGpsBadges('prompt', 'Weak GPS');
+        }
+      };
+
+      state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
+        enableHighAccuracy: true,
+        maximumAge: 4000,
+        timeout: 20000
+      });
+
+      state.gpsFallbackTimer = setTimeout(() => {
+        if (!gotFix && !state.player.hasRealFix) {
+          if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = navigator.geolocation.watchPosition(onPos, onErr, {
+            enableHighAccuracy: false,
+            maximumAge: 15000,
+            timeout: 20000
+          });
+        }
+      }, 6000);
+    }
+
+    function updateGpsBadges(status, text) {
+      const hudDot = document.getElementById('hudGpsDot');
+      const hudTxt = document.getElementById('hudGpsText');
+      const setDot = document.getElementById('setupGpsDot');
+      const setTit = document.getElementById('setupGpsTitle');
+      const btnGps = document.getElementById('btnEnableGps');
+
+      let dotClass = 'bg-amber-600';
+      if (status === 'locked') dotClass = 'bg-emerald-600';
+      else if (status === 'denied' || status === 'unavailable') dotClass = 'bg-red-600';
+
+      if (hudDot) hudDot.className = `w-2.5 h-2.5 rounded-full inline-block ${dotClass}`;
+      if (setDot) setDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`;
+      if (hudTxt) hudTxt.textContent = text;
+      if (setTit) setTit.textContent = status === 'locked' ? `GPS Locked (${text})` : text;
+      if (btnGps && status === 'locked') btnGps.textContent = 'GPS Locked ✓';
+    }
+
+    function updatePlayerPosition(lat, lng, accuracyM, isRealGps) {
+      const nowMs = performance.now();
+      const prevLat = state.player.lat;
+      const prevLng = state.player.lng;
+      const movedM = distanceMeters(prevLat, prevLng, lat, lng);
+      const acc = Math.round(Math.max(4, accuracyM || 14));
+
+      if (isRealGps) {
+        state.player.hasRealFix = true;
+        updateGpsBadges('locked', `±${acc}m`);
+      } else if (state.config.simMode) {
+        updateGpsBadges('searching', 'Sim Run');
+      }
+
+      // Auto-anchor arena, dual elevation grids, Overpass sectors & roaming Hagi on first real GPS fix
+      if (isRealGps && !state.arenaAnchoredToRealGPS) {
+        state.arenaAnchoredToRealGPS = true;
+        state.player.lat = lat;
+        state.player.lng = lng;
+        state.player.accuracy = acc;
+        state.player.lastFixMs = nowMs;
+        relocateArenaTo(lat, lng, state.phase === 'hunting');
+        if (playerMarker) playerMarker.setLatLng([lat, lng]);
+        if (accuracyCircle) { accuracyCircle.setLatLng([lat, lng]); accuracyCircle.setRadius(acc); }
+        if (map) map.setView([lat, lng], 15);
+        showToast('Arena anchored to your live GPS position!');
+        return;
+      }
+
+      // Runner GPS Jitter & Spike Filter: reject < max(2.5m, accuracy * 0.18) micro-jitter and > 14 m/s GPS glitches
+      if (isRealGps && state.player.lastFixMs > 0) {
+        const dtFixSec = Math.max(0.25, (nowMs - state.player.lastFixMs) / 1000);
+        const minJitterM = Math.max(2.5, acc * 0.18);
+        const instSpeed = movedM / dtFixSec;
+        if (movedM < minJitterM) {
+          state.player.accuracy = acc;
+          if (accuracyCircle) accuracyCircle.setRadius(acc);
+          return;
+        }
+        if (instSpeed > 14.0 && movedM > 40) {
+          return; // Reject impossible GPS spike
+        }
+      }
+
+      if (movedM >= 1.8) {
+        state.player.heading = bearingDeg(prevLat, prevLng, lat, lng);
+      }
+
+      state.player.lat = lat;
+      state.player.lng = lng;
+      state.player.accuracy = acc;
+      state.player.lastFixMs = nowMs;
+
+      if (playerMarker) {
+        playerMarker.setLatLng([lat, lng]);
+        playerMarker.setIcon(L.divIcon({
+          className: 'player-div-icon',
+          html: SVG.player(state.player.heading),
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
+        }));
+      }
+      if (accuracyCircle) {
+        accuracyCircle.setLatLng([lat, lng]);
+        accuracyCircle.setRadius(acc);
+      }
+
+      // Refresh Local High-Res Elevation Grid in background if runner moves > 800m from its center
+      if (!state.localElevCenter || distanceMeters(lat, lng, state.localElevCenter.lat, state.localElevCenter.lng) > 800) {
+        fetchLocalRunnerElevationGrid(lat, lng);
+      }
+
+      if (state.phase === 'hunting' && !state.paused && movedM >= 1.8) {
+        state.sessionDistM += movedM;
+
+        // Rolling 25-second pace window
+        state.recentSamples.push({ tMs: state.elapsedRunMs, distM: state.sessionDistM });
+        while (state.recentSamples.length > 2 && (state.elapsedRunMs - state.recentSamples[0].tMs) > 25000) {
+          state.recentSamples.shift();
+        }
+        if (state.recentSamples.length >= 2) {
+          const first = state.recentSamples[0];
+          const last = state.recentSamples[state.recentSamples.length - 1];
+          const dtS = (last.tMs - first.tMs) / 1000;
+          const dM = last.distM - first.distM;
+          if (dtS >= 2 && dM >= 3) state.player.rollingSpeedMps = dM / dtS;
+        }
+
+        const newElev = sampleElevation(lat, lng);
+        if (newElev !== null && state.player.elevation !== null) {
+          const dElev = newElev - state.player.elevation;
+          if (dElev > 0.4) state.sessionClimbM += dElev;
+        }
+        state.player.elevation = newElev;
+        state.playerTrack.push({ lat, lng, t: state.elapsedRunMs });
+
+        // Automatic 1 km Split & Pace Voice Announcement
+        const wholeKm = Math.floor(state.sessionDistM / 1000);
+        if (state.config.kmSplitsOn && wholeKm > state.lastKmSplitAnnounced) {
+          const splitDurSec = Math.max(1, (state.elapsedRunMs - state.lastKmSplitTimeMs) / 1000);
+          state.lastKmSplitAnnounced = wholeKm;
+          state.lastKmSplitTimeMs = state.elapsedRunMs;
+          announceKilometerSplit(wholeKm, splitDurSec);
+        }
+
+        if (state.viewMode === 'runner' && map) {
+          map.panTo([lat, lng], { animate: true, duration: 0.35 });
+        }
+      }
+    }
+
+    function relocateArenaTo(lat, lng, relocateActiveHagi) {
+      state.arenaCenter = { lat, lng };
+      resetPathGraphStore();
+
+      if (arenaCircle) {
+        arenaCircle.setLatLng([lat, lng]);
+        arenaCircle.setRadius(state.config.arenaRadius);
+      }
+
+      fetchMacroElevationGrid(lat, lng, state.config.arenaRadius);
+      fetchLocalRunnerElevationGrid(lat, lng);
+
+      if (relocateActiveHagi && state.hagi.length > 0) {
+        state.playerTrack = [{ lat, lng, t: 0 }];
+        const count = state.hagi.length;
+        state.hagi.forEach((h, idx) => {
+          const sp = pickRunnerRingSpawn(idx, count, false);
+          h.lat = sp.lat;
+          h.lng = sp.lng;
+          h.rail = sp.rail || null;
+          h.track = [{ lat: sp.lat, lng: sp.lng, t: state.elapsedRunMs }];
+          clearHoofprints(h);
+          if (h.marker) h.marker.setLatLng([h.lat, h.lng]);
+        });
+      }
+
+      if (state.config.navMode === 'paths' || state.config.showPathNetwork) {
+        ensureSectorsForEntities([
+          { lat, lng, heading: state.player.heading },
+          ...state.hagi
+        ]);
+      }
+    }
+
+    /* =========================================================================
+       10. HANDS-FREE VOICE COACH, 1 KM SPLITS & FINAL-250M WOODBLOCK AUDIO
        ========================================================================= */
     let audioCtx = null;
 
@@ -1811,16 +2673,16 @@
     }
 
     function playWarmWoodblockTick(distM) {
-      if (!state.config.woodblockOn || !audioCtx) return;
+      // Only tick on final 250m approach so multi-kilometer runs stay peaceful
+      if (!state.config.woodblockOn || !audioCtx || distM > 250) return;
       try {
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const filter = audioCtx.createBiquadFilter();
         const gain = audioCtx.createGain();
 
-        // Warm hollow woodblock resonance (680Hz -> 820Hz as player nears target)
-        const prox = Math.max(0, Math.min(1, 1 - distM / Math.max(120, state.config.arenaRadius)));
-        const baseFreq = 660 + prox * 170;
+        const prox = Math.max(0, Math.min(1, 1 - distM / 250));
+        const baseFreq = 650 + prox * 210;
 
         osc.type = 'sine';
         osc.frequency.setValueAtTime(baseFreq * 1.18, now);
@@ -1831,7 +2693,7 @@
         filter.Q.setValueAtTime(6.5, now);
 
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.24, now + 0.004);
+        gain.gain.linearRampToValueAtTime(0.25, now + 0.004);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
 
         osc.connect(filter);
@@ -1847,7 +2709,6 @@
       ensureAudioContext();
       if (!audioCtx) return;
       try {
-        // Cheerful Highland pentatonic phrase: D5 - E5 - F#5 - A5 - B5 - D6
         const notes = [587.33, 659.25, 739.99, 880.00, 987.77, 1174.66];
         const times = [0, 0.11, 0.22, 0.34, 0.48, 0.62];
         const durs  = [0.10, 0.10, 0.11, 0.13, 0.13, 0.32];
@@ -1858,11 +2719,9 @@
           const gain = audioCtx.createGain();
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(freq, base + times[idx]);
-
           gain.gain.setValueAtTime(0.001, base + times[idx]);
-          gain.gain.linearRampToValueAtTime(0.22, base + times[idx] + 0.015);
+          gain.gain.linearRampToValueAtTime(0.23, base + times[idx] + 0.015);
           gain.gain.exponentialRampToValueAtTime(0.001, base + times[idx] + durs[idx]);
-
           osc.connect(gain);
           gain.connect(audioCtx.destination);
           osc.start(base + times[idx]);
@@ -1871,75 +2730,114 @@
       } catch (_) {}
     }
 
+    function speakUtterance(text) {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.05;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
     function speakTargetCallout(forceSpeak) {
-      if (!forceSpeak && !state.config.voiceOn) return;
+      if (!forceSpeak && state.config.voiceIntervalSec <= 0) return;
       if (!('speechSynthesis' in window)) {
-        if (forceSpeak) showToast('Voice synthesis unavailable on this browser');
+        if (forceSpeak) showToast('Speech synthesis unavailable on this browser');
         return;
       }
       const target = getTrackedHaggis();
       if (!target) return;
 
-      const dist = Math.round(distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng));
+      const distM = distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng);
       const brng = bearingDeg(state.player.lat, state.player.lng, target.lat, target.lng);
       const rel = (brng - state.player.heading + 360) % 360;
+      const spokenD = formatSpokenDist(distM);
 
-      let slopePhrase = 'on level ground';
-      if (target.slopePct >= 4) slopePhrase = 'climbing uphill';
-      else if (target.slopePct <= -4) slopePhrase = 'sprinting downhill';
+      let cue = 'steady pace';
+      if (target.effortState === 'winded') cue = 'winded, surge now';
+      else if (target.effortState === 'spooked') cue = 'sprinting';
+      else if (target.slopePct >= 4) cue = 'climbing uphill';
+      else if (target.slopePct <= -4) cue = 'running downhill';
 
       let phrase = '';
       if (state.config.voiceStyle === 'Clock-Face') {
         const clk = clockDirection(rel);
-        phrase = `${target.clan.name} at ${clk.clock}, ${dist} meters, ${slopePhrase}.`;
+        phrase = `${target.clan.name} at ${clk.clock}, ${spokenD}, ${cue}.`;
       } else {
-        phrase = `${target.clan.name}, ${dist} meters ${compassWord(brng)}, ${slopePhrase}.`;
+        phrase = `${target.clan.name}, ${spokenD} ${compassWord(brng)}, ${cue}.`;
       }
+      speakUtterance(phrase);
+    }
 
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(phrase);
-        utter.rate = 1.04;
-        utter.pitch = 1.0;
-        window.speechSynthesis.speak(utter);
-      } catch (_) {}
+    function announceKilometerSplit(kmNumber, splitSec) {
+      const mm = Math.floor(splitSec / 60);
+      const ss = Math.round(splitSec % 60);
+      const target = getTrackedHaggis();
+      let tail = '';
+      if (target) {
+        const d = distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng);
+        tail = ` Nearest Haggis ${target.clan.name}, ${formatSpokenDist(d)}.`;
+      }
+      showToast(`Split ${kmNumber} km — ${mm}:${String(ss).padStart(2, '0')} /km`);
+      speakUtterance(`Kilometer ${kmNumber}. Split pace ${mm} minutes ${ss} seconds.${tail}`);
     }
 
     /* =========================================================================
-       9. HUD RENDERING, CAPTURE HANDLING & SCREEN WAKE LOCK
+       11. RUNNER HUD, CROSSING PAUSE, CAPTURES & WAKE LOCK
        ========================================================================= */
-    function formatSlopeDescription(slopePct) {
-      const s = Math.round(slopePct);
+    function formatSlopeAndEffortCue(target) {
+      if (target.effortState === 'winded') return 'Winded — Surge Window!';
+      if (target.effortState === 'spooked') return 'Spooked Sprint — Hold Tempo!';
+      const s = Math.round(target.slopePct);
       const sign = s > 0 ? `+${s}%` : `${s}%`;
-      if (!state.elevationGrid) return 'Terrain Steady — Midpoint Pace';
-      if (slopePct >= 7) return `Climbing Steeply (${sign}) — Slowing`;
-      if (slopePct >= 2.5) return `Climbing Brae (${sign}) — Steady`;
-      if (slopePct <= -7) return `Steep Downhill (${sign}) — Sprinting!`;
-      if (slopePct <= -2.5) return `Running Downhill (${sign}) — Fast`;
+      if (target.effortState === 'grazing') return `Grazing Ahead (${sign}) — Closing Gap`;
+      if (!state.localElevationGrid && !state.macroElevationGrid) return 'Terrain Steady — Midpoint Pace';
+      if (target.slopePct >= 7) return `Climbing Steeply (${sign}) — Slowing`;
+      if (target.slopePct >= 2.5) return `Climbing (${sign}) — Slowing`;
+      if (target.slopePct <= -7) return `Steep Downhill (${sign}) — Fast!`;
+      if (target.slopePct <= -2.5) return `Downhill (${sign}) — Accelerating`;
       return `Level Ground (${sign}) — Steady Pace`;
     }
 
+    function computeDisplayedRunnerPace() {
+      if (state.player.rollingSpeedMps > 0.35) {
+        return mpsToPaceString(state.player.rollingSpeedMps);
+      }
+      if (state.sessionDistM >= 25 && state.elapsedRunMs >= 5000) {
+        const avgSecPerKm = (state.elapsedRunMs / 1000) / (state.sessionDistM / 1000);
+        return secPerKmToPaceString(avgSecPerKm, true);
+      }
+      return '--:-- /km';
+    }
+
     function updateHudDisplay() {
-      const target = getTrackedHaggis();
+      const elTime = document.getElementById('hudRunTime');
+      const elRunDist = document.getElementById('hudRunDist');
+      const elPace = document.getElementById('hudRunPace');
+      if (elTime) elTime.textContent = formatElapsedMMSS(state.elapsedRunMs);
+      if (elRunDist) elRunDist.textContent = `${(state.sessionDistM / 1000).toFixed(2)} km`;
+      if (elPace) elPace.textContent = computeDisplayedRunnerPace();
+
       const btnAuto = document.getElementById('btnAutoNearest');
       if (btnAuto) btnAuto.classList.toggle('hidden', state.pinnedHaggisId === null);
 
       const pill = document.getElementById('hudScorePill');
       if (pill) {
         if (state.config.respawn) {
-          pill.textContent = `Caught: ${state.caughtCount} • ${state.hagi.length} Roaming`;
+          pill.textContent = `Caught: ${state.caughtCount} • ${state.hagi.length} Active`;
         } else {
-          const total = state.caughtCount + state.hagi.length;
-          pill.textContent = `Caught ${state.caughtCount} / ${total}`;
+          pill.textContent = `Caught ${state.caughtCount} / ${state.caughtCount + state.hagi.length}`;
         }
       }
 
       const packSub = document.getElementById('lblPackSub');
-      if (packSub) packSub.textContent = `${state.hagi.length} Roaming`;
+      if (packSub) packSub.textContent = `${state.hagi.length} Active`;
 
+      const target = getTrackedHaggis();
       if (!target) return;
 
-      const dist = Math.round(distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng));
+      const distM = distanceMeters(state.player.lat, state.player.lng, target.lat, target.lng);
       const brng = bearingDeg(state.player.lat, state.player.lng, target.lat, target.lng);
       const rel = (brng - state.player.heading + 360) % 360;
       const clk = clockDirection(rel);
@@ -1951,7 +2849,7 @@
       const elArrow = document.getElementById('hudArrowWrap');
       const elSlope = document.getElementById('hudSlopeStatus');
 
-      if (elDist) elDist.textContent = `${dist}m`;
+      if (elDist) elDist.textContent = formatRunnerTargetDist(distM);
       if (elClock) {
         elClock.textContent = state.config.voiceStyle === 'Clock-Face'
           ? clk.label
@@ -1960,69 +2858,90 @@
       if (elName) elName.textContent = target.clan.name;
       if (elDot) elDot.style.background = target.clan.collar;
       if (elArrow) elArrow.style.transform = `rotate(${rel.toFixed(0)}deg)`;
-      if (elSlope) elSlope.textContent = formatSlopeDescription(target.slopePct);
+      if (elSlope) elSlope.textContent = formatSlopeAndEffortCue(target);
     }
 
-    function checkCaptures(nowMs) {
+    function togglePauseAtCrossing() {
+      if (state.phase !== 'hunting') return;
+      state.paused = !state.paused;
+      const btn = document.getElementById('btnPauseRun');
+      const mainLbl = document.getElementById('lblPauseMain');
+      const subLbl = document.getElementById('lblPauseSub');
+      const badge = document.getElementById('hudPausedBadge');
+
+      if (state.paused) {
+        if (btn) btn.className = 'btn-brass min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight';
+        if (mainLbl) mainLbl.textContent = 'Resume';
+        if (subLbl) { subLbl.textContent = 'Paused'; subLbl.className = 'text-[10px] font-semibold text-white/90'; }
+        if (badge) badge.classList.remove('hidden');
+        showToast('Run & Hagi paused safely for road crossing');
+      } else {
+        if (btn) btn.className = 'btn-parchment min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight';
+        if (mainLbl) mainLbl.textContent = 'Pause';
+        if (subLbl) { subLbl.textContent = 'Crossing'; subLbl.className = 'text-[10px] font-semibold text-[#4b5563]'; }
+        if (badge) badge.classList.add('hidden');
+        showToast('Run resumed!');
+      }
+    }
+
+    function checkCaptures() {
       for (const h of [...state.hagi]) {
         const d = distanceMeters(state.player.lat, state.player.lng, h.lat, h.lng);
         if (d <= state.config.catchDist) {
-          handleHaggisCaptured(h, nowMs);
+          handleHaggisCaptured(h);
         }
       }
     }
 
-    function handleHaggisCaptured(h, nowMs) {
+    function handleHaggisCaptured(h) {
       state.caughtCount++;
       playScottishPentatonicCaptureMelody();
 
-      // Record capture route & fastest capture career metric
-      h.track.push({ lat: h.lat, lng: h.lng, t: Math.max(0, nowMs - state.sessionStartMs) });
+      h.track.push({ lat: h.lat, lng: h.lng, t: state.elapsedRunMs });
       state.caughtRoutes.push({
         name: h.clan.name,
         color: h.clan.collar,
         points: [...h.track]
       });
 
-      const catchDurSec = (nowMs - h.spawnedAtMs) / 1000;
+      const catchDurSec = Math.max(1, (state.elapsedRunMs - h.spawnedAtRunMs) / 1000);
       state.career.totalCaught++;
       if (state.career.fastestCatchSec === null || catchDurSec < state.career.fastestCatchSec) {
-        state.career.fastestCatchSec = Math.max(1, catchDurSec);
+        state.career.fastestCatchSec = catchDurSec;
       }
       saveCareer();
 
       removeSingleHaggis(h);
 
       if (state.config.respawn) {
-        const newcomer = spawnSingleHaggis();
-        showToast(`Netted ${h.clan.name}! Wild ${newcomer.clan.name} spotted in the glen!`);
-        updateHudDisplay();
-      } else {
-        if (state.hagi.length === 0) {
-          finishHuntAndOpenReplay(true);
-        } else {
-          showToast(`Netted ${h.clan.name}! ${state.hagi.length} remaining!`);
-          updateHudDisplay();
+        const newcomer = spawnSingleHaggis(0, state.config.packSize, true);
+        if (state.config.navMode === 'paths') {
+          ensureSectorsForEntities([{ lat: newcomer.lat, lng: newcomer.lng, heading: newcomer.heading }]);
         }
+        const newDist = distanceMeters(state.player.lat, state.player.lng, newcomer.lat, newcomer.lng);
+        showToast(`Netted ${h.clan.name}! ${newcomer.clan.name} spotted ${formatRunnerTargetDist(newDist)} ahead!`);
+        updateHudDisplay();
+      } else if (state.hagi.length === 0) {
+        finishHuntAndOpenReplay(true);
+      } else {
+        showToast(`Netted ${h.clan.name}! ${state.hagi.length} remaining!`);
+        updateHudDisplay();
       }
     }
 
     async function requestScreenWakeLock() {
       if ('wakeLock' in navigator && document.visibilityState === 'visible') {
-        try {
-          state.wakeLock = await navigator.wakeLock.request('screen');
-        } catch (_) {}
+        try { state.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
       }
     }
 
     /* =========================================================================
-       10. HUNT LIFECYCLE & 6-SECOND MULTI-ROUTE CHASE REPLAY
+       12. RUN LIFECYCLE & 6-SECOND MULTI-ROUTE CHASE REPLAY
        ========================================================================= */
     function startHuntSession() {
       ensureAudioContext();
       requestScreenWakeLock();
 
-      // Trigger GPS stream on direct user gesture ("Start the Hunt") if not indoor-only
       if (!state.player.hasRealFix && !state.config.simMode) {
         startSingleGpsWatch(true);
       }
@@ -2030,91 +2949,115 @@
       clearReplayLayers();
       clearAllHagi();
 
-      // Anchor arena around player's current coordinates
+      const shiftM = distanceMeters(state.arenaCenter.lat, state.arenaCenter.lng, state.player.lat, state.player.lng);
       state.arenaCenter = { lat: state.player.lat, lng: state.player.lng };
+      if (shiftM > 120) resetPathGraphStore();
+
       if (arenaCircle) {
         arenaCircle.setLatLng([state.arenaCenter.lat, state.arenaCenter.lng]);
         arenaCircle.setRadius(state.config.arenaRadius);
       }
 
-      fetchArenaElevationGrid(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
-      if (state.config.navMode === 'roads') {
-        fetchWalkablePathGraph(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
-      }
+      fetchMacroElevationGrid(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
+      fetchLocalRunnerElevationGrid(state.player.lat, state.player.lng);
 
+      state.paused = false;
       state.caughtCount = 0;
       state.caughtRoutes = [];
-      state.sessionStartMs = performance.now();
+      state.elapsedRunMs = 0;
       state.sessionDistM = 0;
       state.sessionClimbM = 0;
-      state.lastVoiceCalloutMs = performance.now();
+      state.lastKmSplitAnnounced = 0;
+      state.lastKmSplitTimeMs = 0;
+      state.lastVoiceCalloutRunMs = 0;
       state.nextWoodblockMs = performance.now() + 500;
+      state.recentSamples = [{ tMs: 0, distM: 0 }];
+      state.player.rollingSpeedMps = 0;
       state.playerTrack = [{ lat: state.player.lat, lng: state.player.lng, t: 0 }];
 
       for (let i = 0; i < state.config.packSize; i++) {
-        spawnSingleHaggis();
+        spawnSingleHaggis(i, state.config.packSize, false);
+      }
+
+      if (state.config.navMode === 'paths' || state.config.showPathNetwork) {
+        ensureSectorsForEntities([
+          { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+          ...state.hagi
+        ]);
       }
 
       state.phase = 'hunting';
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('replayModal').classList.add('hidden');
+      document.getElementById('hudPausedBadge').classList.add('hidden');
       document.getElementById('hudLayer').classList.remove('hidden');
       document.getElementById('btnCloseSetup').classList.remove('hidden');
-      document.getElementById('lblStartHuntBtn').textContent = 'Restart New Hunt';
+      document.getElementById('lblStartHuntBtn').textContent = 'Restart New Run';
 
-      syncBottomBar();
+      // Reset Pause Button Appearance
+      const btnPause = document.getElementById('btnPauseRun');
+      if (btnPause) btnPause.className = 'btn-parchment min-h-[54px] rounded-2xl px-1.5 py-2 font-extrabold text-xs shadow-md flex flex-col items-center justify-center leading-tight';
+      document.getElementById('lblPauseMain').textContent = 'Pause';
+      document.getElementById('lblPauseSub').textContent = 'Crossing';
+
       updateNavStatusBadge();
       updateHudDisplay();
 
       if (map) {
         scheduleMapInvalidations();
-        if (arenaCircle) {
-          map.fitBounds(arenaCircle.getBounds(), { padding: [28, 28], maxZoom: 17 });
-        }
+        state.viewMode = state.config.arenaRadius > 3000 ? 'target' : 'arena';
+        applyCameraViewMode();
       }
     }
 
     function finishHuntAndOpenReplay(isAllCaughtVictory) {
       state.phase = 'replay';
-      const endRelMs = Math.max(1000, performance.now() - state.sessionStartMs);
+      state.paused = false;
+      const endRunMs = Math.max(1000, state.elapsedRunMs);
 
-      state.playerTrack.push({ lat: state.player.lat, lng: state.player.lng, t: endRelMs });
+      state.playerTrack.push({ lat: state.player.lat, lng: state.player.lng, t: endRunMs });
 
-      // Include any remaining active Hagi routes so Endless Glen or partial finishes replay completely
       for (const h of state.hagi) {
-        h.track.push({ lat: h.lat, lng: h.lng, t: endRelMs });
+        h.track.push({ lat: h.lat, lng: h.lng, t: endRunMs });
         state.caughtRoutes.push({
-          name: `${h.clan.name} (Escaped)`,
+          name: `${h.clan.name} (Active)`,
           color: h.clan.collar,
           points: [...h.track]
         });
       }
       clearAllHagi();
 
-      // Update career totals
+      // Calculate session average pace & persist career stats
+      let avgSecPerKm = null;
+      if (state.sessionDistM >= 50) {
+        avgSecPerKm = (endRunMs / 1000) / (state.sessionDistM / 1000);
+      }
+
       state.career.totalHunts++;
       state.career.totalDistM += state.sessionDistM;
+      state.career.totalClimbM += state.sessionClimbM;
+      if (avgSecPerKm && avgSecPerKm >= 120 && avgSecPerKm <= 1800 && state.sessionDistM >= 200) {
+        if (state.career.bestPaceSecPerKm === null || avgSecPerKm < state.career.bestPaceSecPerKm) {
+          state.career.bestPaceSecPerKm = avgSecPerKm;
+        }
+      }
       saveCareer();
 
-      // Populate Replay UI Stats
       document.getElementById('hudLayer').classList.add('hidden');
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('replayModal').classList.remove('hidden');
 
       document.getElementById('lblReplayBadge').textContent = isAllCaughtVictory
         ? 'Glen Roundup Complete'
-        : 'Endless Glen Session Summary';
+        : 'Highland Run Summary';
       document.getElementById('lblReplayTitle').textContent = isAllCaughtVictory
         ? 'Victory in the Heather!'
-        : 'The Hunt Concludes!';
+        : 'Run Session Complete!';
       document.getElementById('lblReplayCaughtPill').textContent = `${state.caughtCount} Caught`;
       document.getElementById('statSessionDist').textContent = `${(state.sessionDistM / 1000).toFixed(2)} km`;
+      document.getElementById('statSessionTime').textContent = formatElapsedMMSS(endRunMs);
+      document.getElementById('statSessionPace').textContent = avgSecPerKm ? secPerKmToPaceString(avgSecPerKm, false) : '--:--';
       document.getElementById('statSessionGain').textContent = `+${Math.round(state.sessionClimbM)} m`;
-
-      const totalSecs = Math.max(1, Math.round(endRelMs / 1000));
-      const mins = Math.floor(totalSecs / 60);
-      const secs = String(totalSecs % 60).padStart(2, '0');
-      document.getElementById('statSessionTime').textContent = `${mins}:${secs}`;
 
       buildChaseReplayOnMap();
     }
@@ -2131,8 +3074,6 @@
       clearReplayLayers();
 
       const boundsPts = [];
-
-      // Player track polyline (solid Highland blue)
       if (state.playerTrack.length >= 1) {
         const latlngs = state.playerTrack.map(p => {
           boundsPts.push([p.lat, p.lng]);
@@ -2146,7 +3087,6 @@
         }).addTo(replayLayerGroup);
       }
 
-      // Caught / escaped Haggis route polylines (dashed tartan accent colors)
       state.replay.haggisMarkers = [];
       for (const route of state.caughtRoutes) {
         if (!route.points || route.points.length === 0) continue;
@@ -2207,7 +3147,7 @@
     }
 
     /* =========================================================================
-       11. 60FPS MAIN GAME & REPLAY ANIMATION LOOP
+       13. 60FPS MAIN RUNNER & REPLAY LOOP
        ========================================================================= */
     let lastFrameMs = performance.now();
 
@@ -2216,29 +3156,37 @@
       lastFrameMs = nowMs;
 
       if (state.phase === 'hunting') {
-        for (const h of state.hagi) {
-          stepHaggisAI(h, dtSec, nowMs);
+        if (!state.paused) {
+          state.elapsedRunMs += dtSec * 1000;
+          for (const h of state.hagi) {
+            stepHaggisAI(h, dtSec, nowMs);
+          }
+          checkCaptures();
+          checkBackgroundSectorStreaming(nowMs);
+
+          const tracked = getTrackedHaggis();
+          if (tracked && state.config.woodblockOn && nowMs >= state.nextWoodblockMs) {
+            const distM = distanceMeters(state.player.lat, state.player.lng, tracked.lat, tracked.lng);
+            if (distM <= 250) {
+              playWarmWoodblockTick(distM);
+              const intervalMs = Math.max(220, Math.min(1400, 180 + distM * 4.5));
+              state.nextWoodblockMs = nowMs + intervalMs;
+            } else {
+              state.nextWoodblockMs = nowMs + 600;
+            }
+          }
+
+          if (
+            state.config.voiceIntervalSec > 0 &&
+            (state.elapsedRunMs - state.lastVoiceCalloutRunMs) >= state.config.voiceIntervalSec * 1000
+          ) {
+            state.lastVoiceCalloutRunMs = state.elapsedRunMs;
+            speakTargetCallout(false);
+          }
         }
-        checkCaptures(nowMs);
         updateHudDisplay();
-
-        // Warm woodblock proximity cadence
-        const tracked = getTrackedHaggis();
-        if (tracked && state.config.woodblockOn && nowMs >= state.nextWoodblockMs) {
-          const distM = distanceMeters(state.player.lat, state.player.lng, tracked.lat, tracked.lng);
-          playWarmWoodblockTick(distM);
-          // Interval ranges smoothly from 280ms up close to 1800ms far away
-          const intervalMs = Math.max(260, Math.min(1850, 220 + distM * 4.8));
-          state.nextWoodblockMs = nowMs + intervalMs;
-        }
-
-        // Periodic hands-free voice callouts every 20 seconds
-        if (state.config.voiceOn && nowMs - state.lastVoiceCalloutMs >= 20000) {
-          state.lastVoiceCalloutMs = nowMs;
-          speakTargetCallout(false);
-        }
       } else if (state.phase === 'replay' && state.replay.playing) {
-        const replayDt = (nowMs - state.replay.lastTickMs) / 6000; // 6-second full replay duration
+        const replayDt = (nowMs - state.replay.lastTickMs) / 6000;
         state.replay.lastTickMs = nowMs;
         state.replay.progress += replayDt;
         if (state.replay.progress >= 1) {
@@ -2254,23 +3202,26 @@
     }
 
     /* =========================================================================
-       12. SYNCHRONOUS NULL-SAFE UI BINDING & CONFIG CONTROLS
+       14. SYNCHRONOUS UI BINDING & RUNNER CONFIG CONTROLS
        ========================================================================= */
     function bind(id, event, fn) {
       const el = document.getElementById(id);
       if (el) el.addEventListener(event, fn);
     }
 
-    function syncBottomBar() {
-      const grid = document.getElementById('bottomBarGrid');
-      const btnFin = document.getElementById('btnFinishHunt');
-      if (!grid || !btnFin) return;
-      if (state.config.respawn) {
-        btnFin.classList.remove('hidden');
-        grid.className = 'interactive grid grid-cols-4 gap-1.5';
-      } else {
-        btnFin.classList.add('hidden');
-        grid.className = 'interactive grid grid-cols-3 gap-2';
+    function applyNewArenaRadius(newRadiusM, triggerNetworkStream) {
+      const clamped = Math.max(100, Math.min(15000, Math.round(newRadiusM)));
+      state.config.arenaRadius = clamped;
+      if (arenaCircle) arenaCircle.setRadius(clamped);
+      syncConfigUI();
+      if (triggerNetworkStream) {
+        fetchMacroElevationGrid(state.arenaCenter.lat, state.arenaCenter.lng, clamped);
+        if (state.config.navMode === 'paths' || state.config.showPathNetwork) {
+          ensureSectorsForEntities([
+            { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+            ...state.hagi
+          ]);
+        }
       }
     }
 
@@ -2279,38 +3230,54 @@
       const setTxt = (id, t) => { const n = document.getElementById(id); if (n) n.textContent = t; };
       const setVal = (id, v) => { const n = document.getElementById(id); if (n) n.value = String(v); };
 
+      setTxt('lblArenaRadius', formatArenaLabel(c.arenaRadius));
+      setVal('rngArenaRadius', c.arenaRadius);
       setTxt('lblPackCount', String(c.packSize));
       setVal('rngPackSize', c.packSize);
-      setTxt('lblArenaRadius', `${c.arenaRadius}m`);
-      setVal('rngArenaRadius', c.arenaRadius);
       setTxt('lblCatchDist', `${c.catchDist}m`);
       setVal('rngCatchDist', c.catchDist);
-      setTxt('lblMinSpeed', `${c.minSpeed.toFixed(1)} m/s`);
+
+      setTxt('lblMinSpeed', `${c.minSpeed.toFixed(1)} m/s (${mpsToPaceString(c.minSpeed)})`);
       setVal('rngMinSpeed', c.minSpeed);
-      setTxt('lblMaxSpeed', `${c.maxSpeed.toFixed(1)} m/s`);
+      setTxt('lblMaxSpeed', `${c.maxSpeed.toFixed(1)} m/s (${mpsToPaceString(c.maxSpeed)})`);
       setVal('rngMaxSpeed', c.maxSpeed);
-      setTxt('lblVoiceSub', c.voiceOn ? c.voiceStyle : 'Muted');
 
-      // Toggle button active classes
-      const togglePair = (idA, activeA, idB) => {
-        const a = document.getElementById(idA), b = document.getElementById(idB);
-        if (a) a.className = `${activeA ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-left`;
-        if (b) b.className = `${!activeA ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-left`;
-      };
-      togglePair('btnRespawnOff', !c.respawn, 'btnRespawnOn');
+      setTxt('lblVoiceSub', c.voiceIntervalSec > 0 ? `${c.voiceStyle} • ${c.voiceIntervalSec}s` : c.voiceStyle);
 
-      const navR = document.getElementById('btnNavRoads');
+      document.querySelectorAll('.radius-chip').forEach(btn => {
+        const active = Number(btn.dataset.rchip) === c.arenaRadius;
+        btn.className = `radius-chip ${active ? 'btn-pine' : 'btn-parchment'} rounded-lg py-1 text-[11px] font-extrabold`;
+      });
+
+      const chkPaths = document.getElementById('chkShowPathNetwork');
+      if (chkPaths) chkPaths.checked = Boolean(c.showPathNetwork);
+
+      const respOff = document.getElementById('btnRespawnOff');
+      const respOn = document.getElementById('btnRespawnOn');
+      if (respOff) respOff.className = `${!c.respawn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2 text-center`;
+      if (respOn) respOn.className = `${c.respawn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2 text-center`;
+
+      const navP = document.getElementById('btnNavPaths');
       const navF = document.getElementById('btnNavFree');
-      if (navR) navR.className = `${c.navMode === 'roads' ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold`;
+      if (navP) navP.className = `${c.navMode === 'paths' ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold`;
       if (navF) navF.className = `${c.navMode === 'free' ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold`;
 
       const btnSim = document.getElementById('btnToggleSim');
       const dpad = document.getElementById('simDpadWrap');
+      const simSpeedRow = document.getElementById('simSpeedRow');
       if (btnSim) {
         btnSim.textContent = c.simMode ? 'ON' : 'OFF';
         btnSim.className = `${c.simMode ? 'btn-pine' : 'btn-parchment'} px-3 py-2 rounded-xl text-xs font-extrabold shrink-0`;
       }
       if (dpad) dpad.classList.toggle('hidden', !c.simMode);
+      if (simSpeedRow) simSpeedRow.classList.toggle('hidden', !c.simMode);
+
+      const strideCfg = SIM_STRIDES[c.simSpeedKey] || SIM_STRIDES.tempo;
+      setTxt('lblSimSpeedTag', strideCfg.label);
+      document.querySelectorAll('.simspd-btn').forEach(btn => {
+        const act = btn.dataset.simspd === c.simSpeedKey;
+        btn.className = `simspd-btn ${act ? 'btn-pine' : 'btn-parchment'} rounded-lg py-1.5 text-xs font-bold`;
+      });
 
       document.querySelectorAll('.diff-btn').forEach(btn => {
         const act = btn.dataset.diff === c.difficulty;
@@ -2322,25 +3289,41 @@
         btn.className = `layer-btn ${act ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 text-xs font-bold`;
       });
 
-      const btnVoice = document.getElementById('btnToggleVoice');
-      if (btnVoice) {
-        btnVoice.textContent = `Voice Callouts: ${c.voiceOn ? 'ON' : 'OFF'}`;
-        btnVoice.className = `${c.voiceOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-xs font-bold text-left`;
-      }
+      document.querySelectorAll('.vint-btn').forEach(btn => {
+        const act = Number(btn.dataset.vint) === c.voiceIntervalSec;
+        btn.className = `vint-btn ${act ? 'btn-pine' : 'btn-parchment'} rounded-lg py-1.5 text-xs font-bold`;
+      });
+
       const btnStyle = document.getElementById('btnVoiceStyle');
-      if (btnStyle) btnStyle.textContent = `Callout Style: ${c.voiceStyle}`;
+      if (btnStyle) btnStyle.textContent = `Style: ${c.voiceStyle}`;
+
+      const btnSplits = document.getElementById('btnKmSplits');
+      if (btnSplits) {
+        btnSplits.textContent = `1 km Splits: ${c.kmSplitsOn ? 'ON' : 'OFF'}`;
+        btnSplits.className = `${c.kmSplitsOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-2.5 text-xs font-bold text-left`;
+      }
 
       const btnWood = document.getElementById('btnToggleWoodblock');
       if (btnWood) {
-        btnWood.textContent = `Warm Woodblock Proximity Tick: ${c.woodblockOn ? 'ON' : 'OFF'}`;
-        btnWood.className = `${c.woodblockOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2.5 px-3 text-xs font-bold text-left sm:col-span-2`;
+        btnWood.textContent = `Final-250m Warm Woodblock Proximity Tick: ${c.woodblockOn ? 'ON' : 'OFF'}`;
+        btnWood.className = `w-full ${c.woodblockOn ? 'btn-pine' : 'btn-parchment'} rounded-xl py-2 px-3 text-xs font-bold text-left`;
       }
 
-      syncBottomBar();
+      updateNavStatusBadge();
+    }
+
+    function retryOverpassIfOffline() {
+      if (state.config.navMode === 'paths' && !state.pathGraph.loading) {
+        showToast('Streaming walkable roads & trails around runner and Hagi…');
+        state.pathGraph.failed = false;
+        ensureSectorsForEntities([
+          { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+          ...state.hagi
+        ]);
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      // 1. Bind ALL UI controls synchronously before any async permission/network calls
       loadCareer();
 
       bind('btnEnableGps', 'click', () => startSingleGpsWatch(true));
@@ -2353,7 +3336,10 @@
         document.getElementById('setupModal').classList.remove('hidden');
       });
 
-      // Presets
+      bind('hudNavStatus', 'click', retryOverpassIfOffline);
+      bind('setupNavStatusBtn', 'click', retryOverpassIfOffline);
+
+      // 4 One-Tap Runner Presets
       document.querySelectorAll('.preset-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const p = PRESETS[btn.dataset.preset];
@@ -2361,75 +3347,101 @@
           document.querySelectorAll('.preset-btn').forEach(b => {
             b.className = `preset-btn ${b === btn ? 'btn-pine' : 'btn-parchment'} rounded-2xl p-2.5 text-left`;
           });
-          state.config.arenaRadius = p.arenaRadius;
           state.config.catchDist = p.catchDist;
           state.config.minSpeed = p.minSpeed;
           state.config.maxSpeed = p.maxSpeed;
           state.config.difficulty = p.difficulty;
+          state.config.respawn = p.respawn;
           state.config.navMode = p.navMode;
-          if (arenaCircle) arenaCircle.setRadius(state.config.arenaRadius);
+          applyNewArenaRadius(p.arenaRadius, true);
           adjustLivePackSize(p.packSize);
           syncConfigUI();
         });
       });
 
-      // Pack size steppers & slider (both setup and live mid-game)
+      // Arena Radius (100m to 15,000m) Slider, Adaptive Steppers & Quick Chips
+      bind('rngArenaRadius', 'input', (e) => applyNewArenaRadius(Number(e.target.value), false));
+      bind('rngArenaRadius', 'change', (e) => applyNewArenaRadius(Number(e.target.value), true));
+      bind('btnRadiusMinus', 'click', () => {
+        const step = adaptiveRadiusStep(state.config.arenaRadius, -1);
+        applyNewArenaRadius(state.config.arenaRadius - step, true);
+      });
+      bind('btnRadiusPlus', 'click', () => {
+        const step = adaptiveRadiusStep(state.config.arenaRadius, 1);
+        applyNewArenaRadius(state.config.arenaRadius + step, true);
+      });
+      document.querySelectorAll('.radius-chip').forEach(btn => {
+        btn.addEventListener('click', () => applyNewArenaRadius(Number(btn.dataset.rchip), true));
+      });
+
+      // Pack Size (1 to 10) & Respawn Mode
       bind('btnPackMinus', 'click', () => adjustLivePackSize(state.config.packSize - 1));
       bind('btnPackPlus', 'click', () => adjustLivePackSize(state.config.packSize + 1));
       bind('rngPackSize', 'input', (e) => adjustLivePackSize(Number(e.target.value)));
 
-      // Respawn toggle
       bind('btnRespawnOff', 'click', () => { state.config.respawn = false; syncConfigUI(); updateHudDisplay(); });
       bind('btnRespawnOn', 'click', () => { state.config.respawn = true; syncConfigUI(); updateHudDisplay(); });
 
-      // Expandable Custom Field Rules
       bind('btnToggleCustomRules', 'click', () => {
         const body = document.getElementById('customRulesBody');
         const chev = document.getElementById('lblCustomChevron');
         if (!body) return;
-        const open = body.classList.toggle('hidden');
-        if (chev) chev.textContent = open ? '▼' : '▲';
+        const hidden = body.classList.toggle('hidden');
+        if (chev) chev.textContent = hidden ? '▼' : '▲';
       });
 
-      // Indoor Sim Mode Toggle & D-Pad Steppers
+      // Indoor Sim Mode + Sim Run Speed
       bind('btnToggleSim', 'click', () => {
         state.config.simMode = !state.config.simMode;
         syncConfigUI();
-        showToast(state.config.simMode ? 'Indoor Sim ON: Tap map or use D-Pad to move' : 'Indoor Sim Locked OFF');
+        showToast(state.config.simMode ? 'Indoor Sim ON: Tap map or D-Pad to run' : 'Indoor Sim Locked OFF');
+      });
+      document.querySelectorAll('.simspd-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.config.simSpeedKey = btn.dataset.simspd;
+          syncConfigUI();
+        });
       });
       document.querySelectorAll('.sim-step-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!state.config.simMode) return;
           const brMap = { N: 0, E: 90, S: 180, W: 270 };
-          const br = brMap[btn.dataset.step] ?? 0;
-          const next = offsetLatLng(state.player.lat, state.player.lng, 16, br);
+          const strideM = (SIM_STRIDES[state.config.simSpeedKey] || SIM_STRIDES.tempo).stepM;
+          const next = offsetLatLng(state.player.lat, state.player.lng, strideM, brMap[btn.dataset.step] ?? 0);
           updatePlayerPosition(next.lat, next.lng, 6, false);
         });
       });
 
-      // Navigation Mode
-      bind('btnNavRoads', 'click', () => {
-        state.config.navMode = 'roads';
+      // Roads/Paths vs Free Roam + Heather Overlay
+      bind('btnNavPaths', 'click', () => {
+        state.config.navMode = 'paths';
         syncConfigUI();
-        updateNavStatusBadge();
-        if (!state.roadGraph && !state.roadGraphLoading) {
-          fetchWalkablePathGraph(state.arenaCenter.lat, state.arenaCenter.lng, state.config.arenaRadius);
-        } else if (state.roadGraph && state.roadGraph.ready) {
-          snapRoamingHagiToGraph();
+        ensureSectorsForEntities([
+          { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+          ...state.hagi
+        ]);
+        if (state.pathGraph.ready) {
+          for (const h of state.hagi) snapHaggisToGraph(h, false);
+          showToast(`Snapped Hagi onto ${state.pathGraph.wayCount} loaded ways`);
         }
       });
       bind('btnNavFree', 'click', () => {
         state.config.navMode = 'free';
+        for (const h of state.hagi) h.rail = null;
         syncConfigUI();
-        updateNavStatusBadge();
+      });
+      bind('chkShowPathNetwork', 'change', (e) => {
+        state.config.showPathNetwork = Boolean(e.target.checked);
+        if (state.config.showPathNetwork && !state.pathGraph.ready && !state.pathGraph.loading) {
+          ensureSectorsForEntities([
+            { lat: state.player.lat, lng: state.player.lng, heading: state.player.heading },
+            ...state.hagi
+          ]);
+        }
+        renderPathNetworkOverlay();
       });
 
-      // Sliders
-      bind('rngArenaRadius', 'input', (e) => {
-        state.config.arenaRadius = Number(e.target.value);
-        if (arenaCircle) arenaCircle.setRadius(state.config.arenaRadius);
-        syncConfigUI();
-      });
+      // Speed / Pace Sliders & Catch Distance
       bind('rngCatchDist', 'input', (e) => {
         state.config.catchDist = Number(e.target.value);
         syncConfigUI();
@@ -2445,7 +3457,6 @@
         syncConfigUI();
       });
 
-      // Difficulty & Map Layer buttons
       document.querySelectorAll('.diff-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           state.config.difficulty = btn.dataset.diff;
@@ -2461,12 +3472,21 @@
         setMapStyle(next);
       });
 
-      // Audio Toggles & HUD Bottom Thumb Bar
-      bind('btnToggleVoice', 'click', () => { state.config.voiceOn = !state.config.voiceOn; syncConfigUI(); });
+      // Audio Coach Controls
+      document.querySelectorAll('.vint-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.config.voiceIntervalSec = Number(btn.dataset.vint);
+          syncConfigUI();
+        });
+      });
       bind('btnVoiceStyle', 'click', () => {
         state.config.voiceStyle = state.config.voiceStyle === 'Compass' ? 'Clock-Face' : 'Compass';
         syncConfigUI();
         updateHudDisplay();
+      });
+      bind('btnKmSplits', 'click', () => {
+        state.config.kmSplitsOn = !state.config.kmSplitsOn;
+        syncConfigUI();
       });
       bind('btnToggleWoodblock', 'click', () => {
         ensureAudioContext();
@@ -2474,12 +3494,13 @@
         syncConfigUI();
       });
 
+      // Wet-Thumb Bottom Bar Actions
       bind('btnSpeakNow', 'click', () => speakTargetCallout(true));
-      bind('btnCenterMap', 'click', () => {
-        if (map) {
-          map.setView([state.player.lat, state.player.lng], Math.max(map.getZoom(), 16));
-          invalidateMapNow();
-        }
+      bind('btnPauseRun', 'click', () => togglePauseAtCrossing());
+      bind('btnCycleView', 'click', () => {
+        const order = ['runner', 'target', 'arena'];
+        state.viewMode = order[(order.indexOf(state.viewMode) + 1) % order.length];
+        applyCameraViewMode();
       });
       bind('btnAutoNearest', 'click', () => {
         state.pinnedHaggisId = null;
@@ -2488,7 +3509,7 @@
       });
       bind('btnFinishHunt', 'click', () => finishHuntAndOpenReplay(false));
 
-      // Replay & Logbook Actions
+      // Replay Controls
       bind('btnReplayPlayPause', 'click', () => {
         const btn = document.getElementById('btnReplayPlayPause');
         if (state.replay.progress >= 1) state.replay.progress = 0;
@@ -2512,6 +3533,7 @@
       });
       bind('btnQuickRestart', 'click', () => startHuntSession());
 
+      // Logbook Controls
       bind('btnOpenLogbookHud', 'click', () => {
         renderCareerStats();
         document.getElementById('logbookModal').classList.remove('hidden');
@@ -2520,9 +3542,9 @@
         document.getElementById('logbookModal').classList.add('hidden');
       });
       bind('btnResetCareer', 'click', () => {
-        state.career = { totalCaught: 0, totalHunts: 0, totalDistM: 0, fastestCatchSec: null };
+        state.career = { totalCaught: 0, totalHunts: 0, totalDistM: 0, totalClimbM: 0, bestPaceSecPerKm: null, fastestCatchSec: null };
         saveCareer();
-        showToast("Ghillie's Logbook reset");
+        showToast("Runner's Ghillie Logbook reset");
       });
 
       document.addEventListener('visibilitychange', () => {
@@ -2531,7 +3553,6 @@
         }
       });
 
-      // 2. Sync UI state, load Leaflet with jsDelivr failover, initialize map & start 60fps loop
       syncConfigUI();
       ensureLeafletLoaded().then((ok) => {
         if (ok) initMap();
