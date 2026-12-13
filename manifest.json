@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Capture the Haggis \u2014 Runner's Edition",
   "short_name": "Capture Haggis",
-  "description": "Outdoor GPS runner's chase game with real terrain gradients, footpath navigation, Fartlek intervals, and hands-free audio.",
+  "description": "Outdoor GPS runner's chase game with OpenStreetMap/MAPS.ME footpath maps, strict trail navigation, terrain slope pacing, Fartlek surges, and hands-free audio.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
