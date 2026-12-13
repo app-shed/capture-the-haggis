@@ -1,5 +1,7 @@
-/* Capture the Haggis — Runner's Edition Service Worker */
-const CACHE_NAME = 'capture-haggis-pwa-v2';
+/* Capture the Haggis — Runner's Edition Service Worker v3 */
+const CACHE_NAME = 'capture-haggis-pwa-v3';
+const CACHE_PREFIX = 'capture-haggis-pwa-';
+const APP_SCOPE = new URL(self.registration.scope);
 const APP_SHELL = [
   './',
   './index.html',
@@ -24,7 +26,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
   );
@@ -35,10 +38,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Leave cross-origin map tiles, Overpass path queries, and Open-Meteo elevation calls to native browser networking
-  if (url.origin !== self.location.origin) return;
+  // Let browser natively fetch cross-origin OSM/CyclOSM tiles, Overpass paths, and Open-Meteo elevation
+  if (url.origin !== APP_SCOPE.origin || !url.pathname.startsWith(APP_SCOPE.pathname)) return;
 
-  // Network-first with cache fallback for same-origin app shell & icons
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -49,10 +51,11 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(async () => {
-        const cached = await caches.match(req);
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(req);
         if (cached) return cached;
         if (req.mode === 'navigate') {
-          return (await caches.match('./index.html')) || (await caches.match('./'));
+          return (await cache.match('./index.html')) || (await cache.match('./'));
         }
         throw new Error('Offline and not in cache');
       })
