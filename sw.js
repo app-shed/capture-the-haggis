@@ -1,5 +1,5 @@
-/* Capture the Haggis — Runner's Edition Service Worker v4 */
-const CACHE_NAME = 'capture-haggis-pwa-v4';
+/* Capture the Haggis — Runner's Edition Service Worker v5 */
+const CACHE_NAME = 'capture-haggis-pwa-v5';
 const CACHE_PREFIX = 'capture-haggis-pwa-';
 const APP_SCOPE = new URL(self.registration.scope);
 const APP_SHELL = [
